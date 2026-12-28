@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Luna Avatar Studio</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Luna Avatar Studio</span>
+        <span class="brand-badge">FLUID v4</span>
+      </div>
+      <div class="topbar-controls">
+        <div class="pill-group" id="bg-switcher" title="背景モード切替">
+          <button class="pill-btn active" data-bg="studio">スタジオ</button>
+          <button class="pill-btn" data-bg="checker">透過</button>
+          <button class="pill-btn" data-bg="green">GB</button>
+          <button class="pill-btn" data-bg="blue">BB</button>
+        </div>
+        <button class="btn btn-sm" id="btn-explode-toggle" title="パーツのレイヤー構造を展開プレビュー">
+          パーツ分解ビュー
+        </button>
+        <button class="btn btn-sm" id="btn-reset-view">視点リセット</button>
+        <select class="btn btn-sm" id="record-format" aria-label="録画形式"><option value="mp4">MP4</option><option value="webm">WebM</option></select>
+        <button class="btn btn-sm" id="btn-record">動画録画</button>
+        <button class="btn btn-sm" id="btn-obs-link" title="OBS Browser Source 用のクリーンURLをコピー">
+          OBS URL
+        </button>
+      </div>
+    </header>
+
+    <!-- Left Panel: Expressions & TTS Lip-Sync -->
+    <aside class="sidebar sidebar-left">
+      <label class="card" for="avatar-model">
+        <span class="card-title">アバター</span>
+        <select id="avatar-model" class="btn" aria-label="アバター">
+          <option value="">ルームウェア</option>
+        </select>
+      </label>
+      <a id="edit-face" class="btn" style="text-align:center;text-decoration:none" href="/edit.html">表情・パーツ調整 ↗</a>
+      <section class="card">
+        <div class="card-title">
+          <span>表情プリセット</span>
+          <button class="btn btn-sm" id="btn-blink-now">まばたき</button>
+        </div>
+        <div class="expr-grid" id="expr-grid">
+          <button class="expr-btn active" data-expr="neutral">通常</button>
+          <button class="expr-btn" data-expr="happy">笑顔</button>
+          <button class="expr-btn" data-expr="shy">照れ</button>
+          <button class="expr-btn" data-expr="surprised">驚き</button>
+          <button class="expr-btn" data-expr="sleepy">眠そう</button>
+          <button class="expr-btn" data-expr="wink">ウィンク</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>TTS リップシンク</span>
+        </div>
+
+        <label class="field">
+          <span>OpenAI 互換の Endpoint URL</span>
+          <input type="url" id="tts-endpoint" placeholder="起動時に --tts-endpoint で指定した URL" />
+        </label>
+
+        <div class="field-grid-2">
+          <label class="field">
+            <span>Model</span>
+            <input type="text" id="tts-model" value="" placeholder="TTS のモデル名" />
+          </label>
+          <label class="field">
+            <span>Voice</span>
+            <input type="text" id="tts-voice" value="default" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>セリフ</span>
+          <textarea id="tts-text">こんにちは！1枚のイラストから動いているよ。声に合わせて口も動くよ！</textarea>
+        </label>
+
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-tts-speak" style="flex:1;">TTS生成＆話す</button>
+          <button class="btn" id="btn-browser-tts" title="ブラウザ内蔵TTSでテスト発話">ブラウザTTS</button>
+          <button class="btn btn-danger btn-sm" id="btn-tts-stop">停止</button>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-sm" id="btn-lipsync-demo" style="flex:1;">口パク動作テスト（無音）</button>
+        </div>
+
+        <div class="meter-box">
+          <div class="vowel-chip" id="vowel-chip">閉</div>
+          <div style="flex:1; display:flex; flex-direction:column; gap:4px;">
+            <div class="meter-bar-wrap">
+              <div class="meter-bar-fill" id="volume-bar"></div>
+            </div>
+            <div class="status-text" id="tts-status">待機中</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>音声ファイルからリップシンク</span>
+        </div>
+        <div class="dropzone" id="audio-dropzone">
+          <div>.wav / .mp3 / .ogg をドロップ</div>
+          <div style="margin-top:3px; opacity:0.7;">またはクリックしてファイルを選択</div>
+          <input type="file" id="audio-file-input" accept="audio/*" hidden />
+        </div>
+        <div class="btn-row" id="audio-controls" style="display:none;">
+          <button class="btn btn-sm" id="btn-audio-replay" style="flex:1;">もう一度再生</button>
+          <button class="btn btn-sm" id="btn-audio-pause">一時停止</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head">
+            <span>リップシンク感度</span>
+            <span id="val-lipsync-sens">2.4</span>
+          </div>
+          <input type="range" id="sl-lipsync-sens" min="0.5" max="6.0" step="0.1" value="2.4" />
+        </div>
+      </section>
+      <p class="credit"><a href="https://github.com/Luna-a11y603/Luna_avatar_studio" target="_blank" rel="noopener">Luna Avatar Studio</a> © 2026 Luna-a11y603<br>非商用ライセンス</p>
+    </aside>
+
+    <!-- Center WebGL2 Viewport -->
+    <main class="viewport" id="viewport">
+      <canvas id="avatar-canvas"></canvas>
+      <canvas id="paint-layer" aria-label="揺れマスクの編集" hidden></canvas>
+      <div class="viewport-hud">
+        <span>ドラッグ: 移動 / ホイール: ズーム</span>
+        <span>|</span>
+        <span>FPS: <strong id="hud-fps">60</strong></span>
+        <span>|</span>
+        <span>パーツ数: <strong id="hud-layers">-</strong></span>
+      </div>
+    </main>
+
+    <!-- Right Panel: Motion, Physics & Decomposed Parts -->
+    <aside class="sidebar sidebar-right">
+      <div class="motion-tabs">
+        <button class="btn" id="tab-motion" aria-pressed="true">モーション</button>
+        <button class="btn" id="tab-fluid" aria-pressed="false">物理揺れ編集</button>
+      </div>
+      <div id="fluid-panel">
+        <section class="card">
+          <label class="toggle-row"><strong>PURUPURU <small>FLUID v4</small></strong>
+            <input type="checkbox" id="fluid-enable" aria-label="物理揺れを有効化">
+          </label>
+          <div class="fluid-tools">
+            <button class="btn" data-tool="paint">塗る</button>
+            <button class="btn" data-tool="erase">消す</button>
+            <button class="btn" data-tool="drag">つかむ</button>
+            <button class="btn" data-tool="preview">プレビュー</button>
+          </div>
+          <div id="fluid-info" aria-live="polite"></div>
+          <div id="brush-row">
+            <div class="slider-head"><label for="brush-size">ブラシ半径</label><span id="brush-value"></span></div>
+            <input id="brush-size" type="range" min="2" max="24" value="8">
+          </div>
+          <div class="fluid-actions">
+            <button class="btn btn-sm" id="undo-mask">元に戻す</button>
+            <button class="btn btn-sm" id="clear-mask">全消去</button>
+            <button class="btn btn-sm" id="default-mask">初期範囲</button>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-title">揺れのプリセット</div>
+          <div id="preset-grid"></div>
+          <label class="toggle-row">方向
+            <select class="btn" id="fluid-motion">
+              <option value="sway">左右</option><option value="bounce">上下</option>
+              <option value="orbit">円運動</option><option value="still">手動</option>
+            </select>
+          </label>
+          <div id="fluid-sliders"></div>
+          <div id="fluid-save">モデルごとに自動保存</div>
+        </section>
+      </div>
+      <section class="card">
+        <div class="card-title">
+          <span>モーション＆物理制御</span>
+        </div>
+        <label class="toggle-row">
+          <span>自動モーション（呼吸・まばたき・揺れ）</span>
+          <input type="checkbox" id="chk-auto-motion" checked />
+        </label>
+        <label class="toggle-row">
+          <span>マウス視線・顔追従</span>
+          <input type="checkbox" id="chk-mouse-track" checked />
+        </label>
+
+        <div class="slider-row">
+          <div class="slider-head"><span>顔の向き X（左右）</span><span id="val-headX">0.00</span></div>
+          <input type="range" id="sl-headX" min="-1" max="1" step="0.01" value="0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>顔の向き Y（上下）</span><span id="val-headY">0.00</span></div>
+          <input type="range" id="sl-headY" min="-1" max="1" step="0.01" value="0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>首の傾き Z（ロール）</span><span id="val-headZ">0.00</span></div>
+          <input type="range" id="sl-headZ" min="-1" max="1" step="0.01" value="0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>口開閉（手動オーバーライド）</span><span id="val-mouthManual">0.00</span></div>
+          <input type="range" id="sl-mouthManual" min="0" max="1" step="0.01" value="0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>髪揺れ物理強度</span><span id="val-physics">1.00</span></div>
+          <input type="range" id="sl-physics" min="0" max="2.2" step="0.05" value="1" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>呼吸の深さ</span><span id="val-breath">1.00</span></div>
+          <input type="range" id="sl-breath" min="0" max="2.2" step="0.05" value="1" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>パーツ分解展開（Explode）</span><span id="val-explode">0%</span></div>
+          <input type="range" id="sl-explode" min="0" max="1" step="0.01" value="0" />
+        </div>
+      </section>
+
+      <section class="card" style="flex:1;">
+        <div class="card-title">
+          <span>分解パーツレイヤー</span>
+          <button class="btn btn-sm" id="btn-save-layers">設定保存</button>
+        </div>
+        <div class="layer-list" id="layer-list"></div>
+      </section>
+    </aside>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

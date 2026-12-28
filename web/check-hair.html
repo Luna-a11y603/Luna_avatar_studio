@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><style>body{background:#141924;color:white;font:16px system-ui;margin:0}canvas{width:360px;height:445px}img{width:32%;max-width:410px}#live{position:absolute;left:-500px}</style><div id="status">Checking WebGL2</div><canvas id="live"></canvas><div id="results"></div>
+<script type=module>
+import {chooseModel,loadProfile,applyProfile} from "./tuning.js";
+import {AvatarMeshRenderer} from './mesh_renderer.js';
+const status=document.querySelector('#status');
+try{
+const canvas=document.querySelector('canvas'),r=new AvatarMeshRenderer(canvas);
+const {id,rig}=await chooseModel();
+await r.loadRig(rig);
+applyProfile(r,await loadProfile(id));
+const draw=r._drawMesh.bind(r);
+let ids=[],count=0;
+r._drawMesh=(l,...args)=>{if(l.cfg.id.startsWith('mouth_')&&args[0]>.003)ids.push(l.cfg.id);draw(l,...args)};
+const step=()=>{
+ ids=[]; r.render(1/60);
+ if(ids.length!==1||r.gl.getError())throw Error('frame '+count+' '+ids);
+ count++;
+};
+for(const [o,v,s,expected] of [[0,0,0,'closed'],[.14,.3,0,'a'],[.52,.64,1,'o'],[1,0,1,'a'],[1,1,0,'o'],[0,0,1,'smile']]){
+ Object.assign(r.params,{mouthOpen:o,mouthRound:v,mouthSmile:s});
+ const want=r.uses('mouth_'+expected)?expected:expected==='o'&&r.uses('mouth_a')?'a':s>.5&&r.uses('mouth_smile')?'smile':'closed';
+ step(); if(ids[0]!=='mouth_'+want)throw Error(want);
+}
+// Frame the face from its own eyes and mouth, whatever the size of the picture.
+const {eyeLeft:L,eyeRight:R,mouth:M}=r.rig.pivots,[imgW,imgH]=r.rig.canvasSize;
+const eyeX=(L[0]+R[0])/2,eyeY=(L[1]+R[1])/2;
+const face=3.4*Math.max(Math.hypot(R[0]-L[0],R[1]-L[1]),Math.hypot(M[0]-eyeX,M[1]-eyeY));
+const fit=Math.min(canvas.width*.94/imgW,canvas.height*.96/imgH),view=Math.min(canvas.width,canvas.height)/face;
+r.zoom=view/fit;r.panX=(imgW/2-(eyeX+M[0])/2)*view;r.panY=(imgH/2-(eyeY+M[1])/2)*view;
+for(const [x,o,v,s] of [[-1,.75,0,0],[0,.35,1,1],[1,0,0,1],[0,0,0,0],[0,.15,.4,.6],[0,1,1,0]]){
+ Object.assign(r.params,{headX:x,headZ:x,headY:x/2,mouthOpen:o,mouthRound:v,mouthSmile:s,happyL:s,happyR:s});
+ r.params.blinkL = (x<0 || (!s && o===0)) ? 1 : 0;
+ r.params.blinkR = (!s && o===0) ? 1 : 0;
+ r.prevHeadX=x;r.prevHeadZ=x;r.prevHeadY=x/2;
+ step();
+ const img=new Image();img.src=canvas.toDataURL();document.querySelector('#results').append(img);
+}
+canvas.style.width='90px';canvas.style.height='135px';
+for(let i=0;i<180;i++){
+ Object.assign(r.params,{mouthOpen:Math.max(0,Math.sin(i*.34)),mouthRound:.5+.5*Math.cos(i*.23),mouthSmile:i/180,headZ:Math.cos(i*.07)});step();
+}
+status.textContent='PASS • '+count+' frames • 1 mouth per frame • no WebGL errors';
+}catch(e){status.textContent=String(e)}
+</script>

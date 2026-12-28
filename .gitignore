@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+.env*
+*.log
+*.webm
+*.mp4
+# 原画・素材・候補はここに置く。Git には入れない
+work/

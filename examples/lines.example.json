@@ -1,0 +1,33 @@
+{
+  "name": "あなた",
+  "canvas": [1536, 2304],
+  "zones": [
+    {"part": "head", "ellipse": [768, 300, 280, 200]},
+    {"part": "cheek", "ellipse": [768, 560, 200, 150]},
+    {"part": "chest", "ellipse": [768, 1050, 260, 190]},
+    {"part": "hand", "ellipse": [300, 1500, 150, 120]},
+    {"part": "hand", "ellipse": [1236, 1500, 150, 120]}
+  ],
+  "lines": [
+    {
+      "id": "greet_01", "part": "greet", "time": "morning", "expression": "happy", "voice": "voice/greet_01.wav",
+      "text": "おはよう、{name}。今日も隣にいるよ。",
+      "speech": "おはよう、あなた。今日も隣にいるよ。"
+    },
+    {
+      "id": "head_01", "part": "head", "time": "any", "expression": "shy", "voice": "voice/head_01.wav",
+      "text": "撫でるの、好きなんだね。私も、嫌いじゃない。",
+      "speech": "撫でるの、好きなんだね。わたしも、嫌いじゃない。"
+    },
+    {
+      "id": "chest_01", "part": "chest", "time": "any", "expression": "surprised", "voice": "voice/chest_01.wav",
+      "text": "わっ、びっくりした。急にどうしたの？",
+      "speech": "わっ、びっくりした。急にどうしたの？"
+    },
+    {
+      "id": "idle_01", "part": "idle", "time": "any", "expression": "neutral", "voice": "voice/idle_01.wav",
+      "text": "ねえ、まだそこにいる？",
+      "speech": "ねえ、まだそこにいる？"
+    }
+  ]
+}

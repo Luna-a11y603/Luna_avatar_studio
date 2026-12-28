@@ -1,0 +1,20 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>表情・パーツ調整 | Luna Avatar Studio</title>
+<link rel="stylesheet" href="/edit.css">
+<header><strong>表情・パーツ調整</strong><select id="model" aria-label="アバター"></select><a id="back" href="/">スタジオへ戻る</a><a href="/landmarks.html">原画からパーツ分け</a><button id="undo">元に戻す</button><button id="save" disabled>このモデルに保存</button></header>
+<main><article>
+<nav id="poses"></nav>
+<canvas id="live"></canvas><div id="scroll" hidden><canvas id="raw" hidden></canvas></div>
+<div class="row"><button id="compare">調整前を見る</button><button id="fit">全身を見る</button><button id="brush">パーツを補修</button><a id="test" target="_blank" rel="noopener">保存済みの描画テスト ↗</a></div>
+<p id="status" role="status">読み込み中…</p>
+<section id="tools" hidden><h2>パーツ原寸座標で補修</h2><select id="part" aria-label="補修するパーツ"></select>
+<label>パーツの拡大率 <output id="magnification">1 ×</output><input type="range" id="zoom" min="1" max="10" value="1"></label><div class="row"><select id="pen" aria-label="ブラシ"><option value="erase">消しゴム</option><option value="pick">色を拾う</option><option value="fill">色を塗る</option></select><input type="color" id="color" value="#f8e6e4" aria-label="色"><span>半径</span><output id="radiusVal">4 px</output></div>
+<input type="range" id="radius" min="1" max="40" value="4" aria-label="半径">
+<p>上のパーツを直接なぞります。拡大時はスクロールバーで移動します。まぶたの余分な線は「白目・まつ毛」で消し、肌に残った線は周囲の色を拾って塗ります。塗りは透明部分を保護します。表情ボタンで合成結果に戻れます。</p></section>
+</article><aside>
+<section><h2>話し方</h2><div class="row" id="presets"></div><div id="speech"></div><p>「あ」「お」で最大の開き、「会話」で動きを確認。傾きは＋で右下がり、−で右上がり。閉じた口は変わりません。</p></section>
+<section><h2>使う表情</h2><div id="use"></div><p>外した表情は通常の顔で代用します。「お」は「あ」で代用し、「あ」も外すと口は閉じたままです。</p></section>
+<section><h2>目元</h2><div id="eyes"></div><p>左右は画面基準。位置は原画のピクセル単位です。半目の傾きは＋で右下がり、−で右上がり。</p></section>
+<section><h2>設定ファイル</h2><div class="row"><button id="download">書き出す</button><button id="import">読み込む</button><input id="file" type="file" accept=".json" hidden><button id="reset">標準に戻す</button></div>
+<p>保存先はこのブラウザです。別の端末や Git で共有するときは JSON を書き出し、web/profiles/ に同名で置いてください。</p><button id="repo">リポジトリの設定を反映</button></section>
+</aside></main><script type="module" src="/edit.js"></script></html>

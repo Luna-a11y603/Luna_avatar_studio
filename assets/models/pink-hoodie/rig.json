@@ -1,0 +1,344 @@
+{
+  "name": "白髪 · ピンクのパーカー",
+  "modelId": "pink-hoodie",
+  "canvasSize": [
+    1536,
+    2304
+  ],
+  "pivots": {
+    "head": [
+      862,
+      550
+    ],
+    "eyeLeft": [
+      748,
+      420
+    ],
+    "eyeRight": [
+      918,
+      383
+    ],
+    "mouth": [
+      853,
+      512
+    ]
+  },
+  "mouthAngle": 0,
+  "motion": {
+    "headZone": [
+      840,
+      330,
+      330,
+      320
+    ],
+    "chest": [
+      810,
+      885,
+      300,
+      240
+    ],
+    "locks": [
+      [
+        660,
+        690,
+        45,
+        130,
+        "sideHairL",
+        8
+      ],
+      [
+        1040,
+        500,
+        45,
+        70,
+        "sideHairR",
+        7
+      ],
+      [
+        435,
+        1020,
+        70,
+        170,
+        "backHairL",
+        10
+      ],
+      [
+        1275,
+        975,
+        75,
+        170,
+        "backHairR",
+        10
+      ],
+      [
+        790,
+        285,
+        90,
+        45,
+        "frontHairX",
+        3
+      ]
+    ],
+    "slopes": [
+      0.1,
+      -0.28
+    ]
+  },
+  "layers": [
+    {
+      "id": "body",
+      "label": "原画メッシュ（髪・顔・衣装）",
+      "file": "body.png",
+      "z": 10,
+      "bbox": [
+        0,
+        0,
+        1536,
+        2304
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 0,
+      "explodeY": 60,
+      "meshCols": 76,
+      "meshRows": 110
+    },
+    {
+      "id": "eye_mask",
+      "label": "白目マスク（瞳の切り抜き用）",
+      "file": "eye_mask.png",
+      "z": 28,
+      "bbox": [
+        712,
+        350,
+        247,
+        103
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 0,
+      "explodeY": 0,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "eyes_sclera",
+      "label": "白目・まつ毛",
+      "file": "eyes_sclera.png",
+      "z": 30,
+      "bbox": [
+        668,
+        312,
+        338,
+        156
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": -180,
+      "explodeY": -240,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "iris_left",
+      "label": "左瞳（視線追従）",
+      "file": "iris_left.png",
+      "z": 32,
+      "bbox": [
+        736,
+        385,
+        59,
+        65
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": -290,
+      "explodeY": -280,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "iris_right",
+      "label": "右瞳（視線追従）",
+      "file": "iris_right.png",
+      "z": 33,
+      "bbox": [
+        893,
+        347,
+        57,
+        67
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 290,
+      "explodeY": -280,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "eyes_half",
+      "label": "半目",
+      "file": "eyes_half.png",
+      "z": 34,
+      "bbox": [
+        663,
+        308,
+        347,
+        163
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 0,
+      "explodeY": -320,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "eyes_closed",
+      "label": "閉じ目（まばたき）",
+      "file": "eyes_closed.png",
+      "z": 35,
+      "bbox": [
+        664,
+        308,
+        346,
+        163
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 0,
+      "explodeY": -320,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "eyes_happy",
+      "label": "笑顔の目",
+      "file": "eyes_happy.png",
+      "z": 36,
+      "bbox": [
+        664,
+        308,
+        346,
+        163
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 0,
+      "explodeY": -320,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "blush_extra",
+      "label": "照れチーク",
+      "file": "blush_extra.png",
+      "z": 37,
+      "bbox": [
+        708,
+        391,
+        272,
+        115
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 160,
+      "explodeY": -210,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "mouth_closed",
+      "label": "口（閉）",
+      "file": "mouth_closed.png",
+      "z": 40,
+      "bbox": [
+        831,
+        499,
+        47,
+        31
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 0,
+      "explodeY": -60,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "mouth_a",
+      "label": "口（あ）",
+      "file": "mouth_a.png",
+      "z": 41,
+      "bbox": [
+        832,
+        496,
+        47,
+        45
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 220,
+      "explodeY": -60,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "mouth_o",
+      "label": "口（お・う）",
+      "file": "mouth_o.png",
+      "z": 42,
+      "bbox": [
+        835,
+        495,
+        40,
+        44
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": -220,
+      "explodeY": -60,
+      "meshCols": 10,
+      "meshRows": 14
+    },
+    {
+      "id": "mouth_smile",
+      "label": "口（笑顔）",
+      "file": "mouth_smile.png",
+      "z": 43,
+      "bbox": [
+        821,
+        488,
+        68,
+        48
+      ],
+      "visible": true,
+      "offsetX": 0,
+      "offsetY": 0,
+      "explodeX": 220,
+      "explodeY": -60,
+      "meshCols": 10,
+      "meshRows": 14
+    }
+  ],
+  "materials": {
+    "eyes_half": "face",
+    "eyes_closed": "face",
+    "eyes_happy": "face",
+    "mouth_a": "face",
+    "mouth_o": "face",
+    "mouth_smile": "face"
+  }
+}

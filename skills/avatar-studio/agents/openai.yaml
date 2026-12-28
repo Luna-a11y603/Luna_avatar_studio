@@ -1,0 +1,4 @@
+interface:
+  display_name: "アバタースタジオの使い方"
+  short_description: "スタジオの起動、表情、口パク、OBS 表示、調整を案内する"
+  default_prompt: "$avatar-studio でスタジオを起動して使い方を教えて。"
