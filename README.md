@@ -2,13 +2,14 @@
 
 **1 枚の透過イラストを、まばたき・視線・口パク・髪揺れで動かす**、ブラウザで動くアバタースタジオです。
 
-![見本キャラの表情](docs/expressions.png)
+![見本キャラ Luna の表情](docs/expressions.png)
 
 > **Live2D ではありません。** 1 枚の絵を変形させて Live2D 風に動かしているだけです。Live2D 社の製品・SDK・ファイル形式（moc3 など）は使っておらず、同社とは関係ありません。Live2D Cubism や VTube Studio 用のモデルは作れません。
 
 - 絵は 1 枚で足ります。髪や体のパーツ分けはしません
 - 閉じた目や開いた口は、同じ絵の目や口だけを描き替えて作ります。ChatGPT、Nano Banana、手描きなど、道具は問いません
 - 仕組みとつまずいた点は [作り方](docs/HOW_IT_WORKS.md) にまとめました
+- 触ったときのセリフは、同梱の [character-tap-lines](skills/character-tap-lines/SKILL.md) で作れます。口調を決めて、約 60 本のセリフと読み上げの指定を書き出します
 - Muse のスペースに置いて、触ると話すようにする方法は [Muse での作り方](docs/MUSE_SPACE.md) にあります
 
 ## 動かしてみる
@@ -23,7 +24,7 @@ git clone https://github.com/Luna-a11y603/Luna_avatar_studio.git
 cd Luna_avatar_studio && python3 server.py
 ```
 
-http://127.0.0.1:8765/ を開くと見本キャラが動きます。マウスで視線が動き、左の「表情プリセット」で表情が変わります。
+http://127.0.0.1:8765/ を開くと見本キャラの Luna が動きます。マウスで視線が動き、左の「表情プリセット」で表情が変わります。
 
 ## できること
 
@@ -117,7 +118,7 @@ uv venv --python 3.12 && uv pip install -r requirements.txt
 ## テスト
 
 ```bash
-.venv/bin/python -m unittest tests/test_server.py tests/test_materials.py tests/test_build.py
+.venv/bin/python -m unittest tests/test_server.py tests/test_materials.py tests/test_build.py tests/test_lines.py
 ```
 
 ```bash

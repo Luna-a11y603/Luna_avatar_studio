@@ -1,33 +1,752 @@
 {
-  "name": "あなた",
-  "canvas": [1536, 2304],
-  "zones": [
-    {"part": "head", "ellipse": [768, 300, 280, 200]},
-    {"part": "cheek", "ellipse": [768, 560, 200, 150]},
-    {"part": "chest", "ellipse": [768, 1050, 260, 190]},
-    {"part": "hand", "ellipse": [300, 1500, 150, 120]},
-    {"part": "hand", "ellipse": [1236, 1500, 150, 120]}
+ "version": 1,
+ "character": "Luna",
+ "model": "pink-hoodie",
+ "voice": "luna",
+ "name": {
+  "placeholder": "{name}",
+  "default_display": "きみ",
+  "default_reading": "きみ"
+ },
+ "time_ranges": {
+  "morning": [
+   "05:00",
+   "11:00"
   ],
-  "lines": [
-    {
-      "id": "greet_01", "part": "greet", "time": "morning", "expression": "happy", "voice": "voice/greet_01.wav",
-      "text": "おはよう、{name}。今日も隣にいるよ。",
-      "speech": "おはよう、あなた。今日も隣にいるよ。"
-    },
-    {
-      "id": "head_01", "part": "head", "time": "any", "expression": "shy", "voice": "voice/head_01.wav",
-      "text": "撫でるの、好きなんだね。私も、嫌いじゃない。",
-      "speech": "撫でるの、好きなんだね。わたしも、嫌いじゃない。"
-    },
-    {
-      "id": "chest_01", "part": "chest", "time": "any", "expression": "surprised", "voice": "voice/chest_01.wav",
-      "text": "わっ、びっくりした。急にどうしたの？",
-      "speech": "わっ、びっくりした。急にどうしたの？"
-    },
-    {
-      "id": "idle_01", "part": "idle", "time": "any", "expression": "neutral", "voice": "voice/idle_01.wav",
-      "text": "ねえ、まだそこにいる？",
-      "speech": "ねえ、まだそこにいる？"
-    }
+  "day": [
+   "11:00",
+   "17:00"
+  ],
+  "evening": [
+   "17:00",
+   "23:00"
+  ],
+  "night": [
+   "23:00",
+   "05:00"
   ]
+ },
+ "rules": {
+  "no_repeat_last": 5,
+  "combo_window_sec": 4,
+  "idle_after_sec": 90,
+  "idle_max_in_a_row": 2,
+  "on_tap_while_speaking": "fade_out_120ms_then_next"
+ },
+ "tts": {
+  "model": "irodori-tts-v5-mf",
+  "codec_decoder": "original",
+  "precision": "int8",
+  "threads": 2,
+  "note": "speechが読み上げ用(タグ入り)、textが字幕用。{name}はname.default_reading(設定の「読み」)に置き換える。seedは採用した番号を書き込む。",
+  "voice": "luna",
+  "instructions": "淡々としているけれど、親しみのある話し方。静かな部屋で、隣の人にゆっくり話しかける。"
+ },
+ "hit_zones": {
+  "canvas": [
+   1536,
+   2304
+  ],
+  "format": "[中心x, 中心y, 半径x, 半径y] の楕円。上から順に判定し、どれにも当たらない体の部分は any",
+  "zones": [
+   {
+    "part": "hand",
+    "shapes": [
+     [
+      290,
+      1480,
+      100,
+      65
+     ],
+     [
+      1360,
+      1525,
+      100,
+      65
+     ]
+    ]
+   },
+   {
+    "part": "cheek",
+    "shapes": [
+     [
+      850,
+      430,
+      165,
+      105
+     ]
+    ]
+   },
+   {
+    "part": "head",
+    "shapes": [
+     [
+      850,
+      200,
+      230,
+      170
+     ]
+    ]
+   },
+   {
+    "part": "hood",
+    "shapes": [
+     [
+      700,
+      600,
+      90,
+      70
+     ],
+     [
+      1070,
+      610,
+      90,
+      70
+     ]
+    ]
+   },
+   {
+    "part": "shoulder",
+    "shapes": [
+     [
+      620,
+      740,
+      90,
+      85
+     ],
+     [
+      1130,
+      750,
+      90,
+      85
+     ]
+    ]
+   },
+   {
+    "part": "chest",
+    "shapes": [
+     [
+      810,
+      890,
+      250,
+      150
+     ]
+    ]
+   },
+   {
+    "part": "hair",
+    "shapes": [
+     [
+      620,
+      450,
+      60,
+      130
+     ],
+     [
+      500,
+      840,
+      50,
+      130
+     ],
+     [
+      410,
+      1110,
+      75,
+      160
+     ],
+     [
+      1225,
+      860,
+      45,
+      130
+     ],
+     [
+      1320,
+      1120,
+      75,
+      160
+     ]
+    ]
+   }
+  ]
+ },
+ "test_lines": [
+  "head_01",
+  "cheek_02",
+  "hand_04",
+  "hair_04",
+  "greet_07"
+ ],
+ "lines": [
+  {
+   "id": "head_01",
+   "part": "head",
+   "time": "any",
+   "expression": "shy",
+   "text": "撫でるの、好きなんだね。……私も、嫌いじゃない",
+   "speech": "[calm, soft]撫でるの、好きなんだね。[pause][shy, soft]わたしも、嫌いじゃない。",
+   "voice": "voice/head_01.wav",
+   "seed": null
+  },
+  {
+   "id": "head_02",
+   "part": "head",
+   "time": "any",
+   "expression": "happy",
+   "text": "そこ、ちょうどいい。上手だね",
+   "speech": "[relaxed, warm]そこ、ちょうどいい。[brief pause][pleased, soft]じょうずだね。",
+   "voice": "voice/head_02.wav",
+   "seed": null
+  },
+  {
+   "id": "head_03",
+   "part": "head",
+   "time": "any",
+   "expression": "sleepy",
+   "text": "だめ、眠くなる。もう少しだけ続けて",
+   "speech": "[drowsy, soft]だめ、眠くなる。[pause]もう少しだけ、続けて。",
+   "voice": "voice/head_03.wav",
+   "seed": null
+  },
+  {
+   "id": "head_04",
+   "part": "head",
+   "time": "any",
+   "expression": "neutral",
+   "text": "髪、ぼさぼさにしたら直してもらうからね",
+   "speech": "[deadpan]髪、ぼさぼさにしたら、[brief pause][teasing, soft]直してもらうからね。",
+   "voice": "voice/head_04.wav",
+   "seed": null
+  },
+  {
+   "id": "head_05",
+   "part": "head",
+   "time": "any",
+   "expression": "wink",
+   "text": "今日のごほうびは、頭を撫でる係。任せたよ",
+   "speech": "[playful, calm]今日のごほうびは、頭を撫でる係。[brief pause][warm]任せたよ。",
+   "voice": "voice/head_05.wav",
+   "seed": null
+  },
+  {
+   "id": "head_06",
+   "part": "head",
+   "time": "any",
+   "expression": "shy",
+   "text": "無表情に見える？ これでも喜んでるんだけど",
+   "speech": "[matter-of-fact]無表情に見える？[pause][shy]これでも、喜んでるんだけど。",
+   "voice": "voice/head_06.wav",
+   "seed": null
+  },
+  {
+   "id": "cheek_01",
+   "part": "cheek",
+   "time": "any",
+   "expression": "surprised",
+   "text": "つめたっ。きみの手、冷えてるよ",
+   "speech": "[startled]つめたっ。[brief pause][concerned, soft]きみの手、冷えてるよ。",
+   "voice": "voice/cheek_01.wav",
+   "seed": null
+  },
+  {
+   "id": "cheek_02",
+   "part": "cheek",
+   "time": "any",
+   "expression": "shy",
+   "text": "赤くなってないよ。パーカーの色がうつっただけ",
+   "speech": "[flustered]赤くなってないよ。[brief pause][shy, hushed]パーカーの色が、うつっただけ。",
+   "voice": "voice/cheek_02.wav",
+   "seed": null
+  },
+  {
+   "id": "cheek_03",
+   "part": "cheek",
+   "time": "any",
+   "expression": "neutral",
+   "text": "つついても、おまんじゅうは出てこないよ",
+   "speech": "[deadpan]つついても、[brief pause]おまんじゅうは出てこないよ。",
+   "voice": "voice/cheek_03.wav",
+   "seed": null
+  },
+  {
+   "id": "cheek_04",
+   "part": "cheek",
+   "time": "any",
+   "expression": "happy",
+   "text": "ふふ、くすぐったい。その顔、ずるいな",
+   "speech": "[soft chuckle][amused, soft]くすぐったい。[brief pause]その顔、ずるいな。",
+   "voice": "voice/cheek_04.wav",
+   "seed": null
+  },
+  {
+   "id": "cheek_05",
+   "part": "cheek",
+   "time": "any",
+   "expression": "wink",
+   "text": "片方だけ？ 反対側がすねちゃうよ",
+   "speech": "[teasing]片方だけ？[pause][playful, soft]反対側が、すねちゃうよ。",
+   "voice": "voice/cheek_05.wav",
+   "seed": null
+  },
+  {
+   "id": "cheek_06",
+   "part": "cheek",
+   "time": "any",
+   "expression": "shy",
+   "text": "近い。……離れてとは、言ってない",
+   "speech": "[hesitant, soft]近い。[pause][shy, hushed]離れてとは、言ってない。",
+   "voice": "voice/cheek_06.wav",
+   "seed": null
+  },
+  {
+   "id": "hand_01",
+   "part": "hand",
+   "time": "any",
+   "expression": "happy",
+   "text": "つなぐ？ シーツの上、片手だけ空けてあるよ",
+   "speech": "[soft, inviting]つなぐ？[pause][warm]シーツの上、片手だけ、あけてあるよ。",
+   "voice": "voice/hand_01.wav",
+   "seed": null
+  },
+  {
+   "id": "hand_02",
+   "part": "hand",
+   "time": "any",
+   "expression": "neutral",
+   "text": "手、大きいね。並べてみてもいい？",
+   "speech": "[curious, soft]手、大きいね。[brief pause]並べてみてもいい？",
+   "voice": "voice/hand_02.wav",
+   "seed": null
+  },
+  {
+   "id": "hand_03",
+   "part": "hand",
+   "time": "any",
+   "expression": "shy",
+   "text": "袖から出すと寒いんだ。だから、しばらく持ってて",
+   "speech": "[calm]そでから出すと寒いんだ。[pause][shy, soft]だから、しばらく持ってて。",
+   "voice": "voice/hand_03.wav",
+   "seed": null
+  },
+  {
+   "id": "hand_04",
+   "part": "hand",
+   "time": "any",
+   "expression": "wink",
+   "text": "じゃんけんする？ 負けたほうが、お茶をいれる係",
+   "speech": "[playful]じゃんけんする？[brief pause][mischievous, calm]負けたほうが、お茶をいれる係。",
+   "voice": "voice/hand_04.wav",
+   "seed": null
+  },
+  {
+   "id": "hand_05",
+   "part": "hand",
+   "time": "any",
+   "expression": "neutral",
+   "text": "指が疲れてるね。画面、見すぎじゃない？",
+   "speech": "[concerned, soft]指が疲れてるね。[brief pause][gentle]画面、見すぎじゃない？",
+   "voice": "voice/hand_05.wav",
+   "seed": null
+  },
+  {
+   "id": "hand_06",
+   "part": "hand",
+   "time": "any",
+   "expression": "happy",
+   "text": "あったかい。カイロより優秀だよ",
+   "speech": "[relaxed, warm]あったかい。[brief pause][pleased]カイロより、優秀だよ。",
+   "voice": "voice/hand_06.wav",
+   "seed": null
+  },
+  {
+   "id": "hood_01",
+   "part": "hood",
+   "time": "any",
+   "expression": "neutral",
+   "text": "フード、かぶせてもいいよ。前が見えなくなるけど",
+   "speech": "[calm]フード、かぶせてもいいよ。[brief pause][deadpan]前が見えなくなるけど。",
+   "voice": "voice/hood_01.wav",
+   "seed": null
+  },
+  {
+   "id": "hood_02",
+   "part": "hood",
+   "time": "any",
+   "expression": "surprised",
+   "text": "ひも、引っぱった？ 左右の長さ、そろえておいて",
+   "speech": "[surprised, soft]ひも、引っぱった？[pause][teasing]左右の長さ、そろえておいて。",
+   "voice": "voice/hood_02.wav",
+   "seed": null
+  },
+  {
+   "id": "hood_03",
+   "part": "hood",
+   "time": "any",
+   "expression": "happy",
+   "text": "このパーカー、お気に入り。洗いたては特にね",
+   "speech": "[pleased, soft]このパーカー、お気に入り。[brief pause][warm]洗いたては、とくにね。",
+   "voice": "voice/hood_03.wav",
+   "seed": null
+  },
+  {
+   "id": "hood_04",
+   "part": "hood",
+   "time": "any",
+   "expression": "wink",
+   "text": "貸してほしい？ 返してくれるなら考える",
+   "speech": "[teasing, soft]貸してほしい？[pause][playful]返してくれるなら、考える。",
+   "voice": "voice/hood_04.wav",
+   "seed": null
+  },
+  {
+   "id": "hood_05",
+   "part": "hood",
+   "time": "any",
+   "expression": "shy",
+   "text": "子どもっぽいかな、この色。きみが褒めたから選んだんだよ",
+   "speech": "[hesitant]子どもっぽいかな、この色。[pause][shy, soft]きみがほめたから、選んだんだよ。",
+   "voice": "voice/hood_05.wav",
+   "seed": null
+  },
+  {
+   "id": "hair_01",
+   "part": "hair",
+   "time": "any",
+   "expression": "neutral",
+   "text": "長いでしょう。乾かすのに、動画が一本終わるよ",
+   "speech": "[matter-of-fact, soft]長いでしょう。[brief pause]乾かすのに、動画が一本終わるよ。",
+   "voice": "voice/hair_01.wav",
+   "seed": null
+  },
+  {
+   "id": "hair_02",
+   "part": "hair",
+   "time": "any",
+   "expression": "happy",
+   "text": "三つ編み、覚えてみる？ 練習台ならここにいる",
+   "speech": "[friendly, soft]三つ編み、覚えてみる？[pause][amused]練習台なら、ここにいる。",
+   "voice": "voice/hair_02.wav",
+   "seed": null
+  },
+  {
+   "id": "hair_03",
+   "part": "hair",
+   "time": "any",
+   "expression": "shy",
+   "text": "指、通していいよ。きみは引っぱらないから",
+   "speech": "[calm, soft]ゆび、通していいよ。[pause][shy, tender]きみは、引っぱらないから。",
+   "voice": "voice/hair_03.wav",
+   "seed": null
+  },
+  {
+   "id": "hair_04",
+   "part": "hair",
+   "time": "any",
+   "expression": "surprised",
+   "text": "待って、今踏んでる。自分で自分の髪を",
+   "speech": "[startled]待って、いま踏んでる。[brief pause][deadpan]自分で、自分の髪を。",
+   "voice": "voice/hair_04.wav",
+   "seed": null
+  },
+  {
+   "id": "hair_05",
+   "part": "hair",
+   "time": "any",
+   "expression": "sleepy",
+   "text": "毛先で遊ばれると、力が抜けるんだ",
+   "speech": "[drowsy, soft]毛先で遊ばれると、[brief pause]力が抜けるんだ。",
+   "voice": "voice/hair_05.wav",
+   "seed": null
+  },
+  {
+   "id": "shoulder_01",
+   "part": "shoulder",
+   "time": "any",
+   "expression": "neutral",
+   "text": "肩、こってる？ それは私の台詞か",
+   "speech": "[concerned, soft]肩、こってる？[pause][deadpan]それは、わたしのせりふか。",
+   "voice": "voice/shoulder_01.wav",
+   "seed": null
+  },
+  {
+   "id": "shoulder_02",
+   "part": "shoulder",
+   "time": "any",
+   "expression": "happy",
+   "text": "寄りかかるなら右側がいいよ。日が当たるから",
+   "speech": "[warm, soft]寄りかかるなら、右側がいいよ。[brief pause]日が当たるから。",
+   "voice": "voice/shoulder_02.wav",
+   "seed": null
+  },
+  {
+   "id": "shoulder_03",
+   "part": "shoulder",
+   "time": "any",
+   "expression": "surprised",
+   "text": "びっくりした。呼んでくれれば振り向くのに",
+   "speech": "[startled]びっくりした。[brief pause][calm, soft]呼んでくれれば、振り向くのに。",
+   "voice": "voice/shoulder_03.wav",
+   "seed": null
+  },
+  {
+   "id": "shoulder_04",
+   "part": "shoulder",
+   "time": "any",
+   "expression": "shy",
+   "text": "もう少しこのまま。重かったら言って",
+   "speech": "[shy, soft]もう少し、このまま。[pause][gentle]重かったら、言って。",
+   "voice": "voice/shoulder_04.wav",
+   "seed": null
+  },
+  {
+   "id": "chest_01",
+   "part": "chest",
+   "time": "any",
+   "expression": "surprised",
+   "text": "わっ、びっくりした。急にどうしたの？",
+   "speech": "[startled]わっ、びっくりした。[brief pause][concerned, soft]急に、どうしたの？",
+   "voice": "voice/chest_01.wav",
+   "seed": null
+  },
+  {
+   "id": "chest_02",
+   "part": "chest",
+   "time": "any",
+   "expression": "shy",
+   "text": "そこは照れるって。先に声をかけてよ",
+   "speech": "[flustered]そこは照れるって。[pause][shy, soft]先に、声をかけてよ。",
+   "voice": "voice/chest_02.wav",
+   "seed": null
+  },
+  {
+   "id": "chest_03",
+   "part": "chest",
+   "time": "any",
+   "expression": "neutral",
+   "text": "心臓の音なら、静かにしてくれたら聞こえるかもね",
+   "speech": "[calm]心臓の音なら、[brief pause][soft, teasing]静かにしてくれたら、聞こえるかもね。",
+   "voice": "voice/chest_03.wav",
+   "seed": null
+  },
+  {
+   "id": "chest_04",
+   "part": "chest",
+   "time": "any",
+   "expression": "wink",
+   "text": "はい、そこまで。続きは頭でお願いします",
+   "speech": "[deadpan]はい、そこまで。[pause][playful, soft]続きは、頭でお願いします。",
+   "voice": "voice/chest_04.wav",
+   "seed": null
+  },
+  {
+   "id": "any_01",
+   "part": "any",
+   "time": "any",
+   "expression": "neutral",
+   "text": "呼んだ？ 用がなくても、呼んでいいよ",
+   "speech": "[calm, soft]呼んだ？[pause][warm]用がなくても、呼んでいいよ。",
+   "voice": "voice/any_01.wav",
+   "seed": null
+  },
+  {
+   "id": "any_02",
+   "part": "any",
+   "time": "any",
+   "expression": "happy",
+   "text": "何か飲む？ 私は、ぬるめのココア",
+   "speech": "[friendly, soft]何か飲む？[brief pause][content]わたしは、ぬるめのココア。",
+   "voice": "voice/any_02.wav",
+   "seed": null
+  },
+  {
+   "id": "any_03",
+   "part": "any",
+   "time": "any",
+   "expression": "sleepy",
+   "text": "このベッド、一度座ると立てなくなるんだよね",
+   "speech": "[relaxed, drowsy]このベッド、[brief pause]一度座ると、立てなくなるんだよね。",
+   "voice": "voice/any_03.wav",
+   "seed": null
+  },
+  {
+   "id": "any_04",
+   "part": "any",
+   "time": "any",
+   "expression": "neutral",
+   "text": "{name}、今日の話を聞かせて。つまらない所からでいいよ",
+   "speech": "[gentle, soft]{name}、今日の話を聞かせて。[pause][warm]つまらないところからで、いいよ。",
+   "voice": "voice/any_04.wav",
+   "text_no_name": "今日の話を聞かせて。つまらない所からでいいよ",
+   "speech_no_name": "[gentle, soft]今日の話を聞かせて。[pause][warm]つまらないところからで、いいよ。",
+   "voice_no_name": "voice/any_04_nn.wav",
+   "seed": null
+  },
+  {
+   "id": "combo_01",
+   "part": "combo",
+   "time": "any",
+   "expression": "neutral",
+   "text": "三回目。数えてるからね",
+   "speech": "[deadpan]さんかいめ。[brief pause][teasing, soft]数えてるからね。",
+   "taps": 3,
+   "voice": "voice/combo_01.wav",
+   "seed": null
+  },
+  {
+   "id": "combo_02",
+   "part": "combo",
+   "time": "any",
+   "expression": "surprised",
+   "text": "五回も？ 私、押しボタンじゃないよ",
+   "speech": "[surprised]ごかいも？[pause][calm, amused]わたし、押しボタンじゃないよ。",
+   "taps": 5,
+   "voice": "voice/combo_02.wav",
+   "seed": null
+  },
+  {
+   "id": "combo_03",
+   "part": "combo",
+   "time": "any",
+   "expression": "shy",
+   "text": "七回。そんなに構ってほしいなら、隣に来て",
+   "speech": "[soft sigh][amused]ななかい。[pause][shy, inviting]そんなに構ってほしいなら、となりに来て。",
+   "taps": 7,
+   "voice": "voice/combo_03.wav",
+   "seed": null
+  },
+  {
+   "id": "combo_04",
+   "part": "combo",
+   "time": "any",
+   "expression": "happy",
+   "text": "十回達成。景品は、私の笑顔です",
+   "speech": "[matter-of-fact]じゅっかい達成。[pause][soft chuckle][playful, warm]景品は、わたしの笑顔です。",
+   "taps": 10,
+   "voice": "voice/combo_04.wav",
+   "seed": null
+  },
+  {
+   "id": "greet_01",
+   "part": "greet",
+   "time": "morning",
+   "expression": "sleepy",
+   "text": "おはよう。あと五分って言ったのは、どっちだっけ",
+   "speech": "[sleepy, soft]おはよう。[pause][teasing]あとごふんって言ったのは、どっちだっけ。",
+   "voice": "voice/greet_01.wav",
+   "seed": null
+  },
+  {
+   "id": "greet_02",
+   "part": "greet",
+   "time": "morning",
+   "expression": "happy",
+   "text": "おはよう、{name}。寝ぐせ、かわいいね",
+   "speech": "[warm, soft]おはよう、{name}。[brief pause][amused]寝ぐせ、かわいいね。",
+   "voice": "voice/greet_02.wav",
+   "text_no_name": "おはよう。寝ぐせ、かわいいね",
+   "speech_no_name": "[warm, soft]おはよう。[brief pause][amused]寝ぐせ、かわいいね。",
+   "voice_no_name": "voice/greet_02_nn.wav",
+   "seed": null
+  },
+  {
+   "id": "greet_03",
+   "part": "greet",
+   "time": "day",
+   "expression": "neutral",
+   "text": "お昼、ちゃんと食べた？ 飲み物は数えないよ",
+   "speech": "[caring, soft]お昼、ちゃんと食べた？[pause][deadpan]飲み物は、数えないよ。",
+   "voice": "voice/greet_03.wav",
+   "seed": null
+  },
+  {
+   "id": "greet_04",
+   "part": "greet",
+   "time": "day",
+   "expression": "happy",
+   "text": "来てくれたんだ。日なた、半分あげる",
+   "speech": "[pleased, soft]来てくれたんだ。[brief pause][warm]ひなた、半分あげる。",
+   "voice": "voice/greet_04.wav",
+   "seed": null
+  },
+  {
+   "id": "greet_05",
+   "part": "greet",
+   "time": "evening",
+   "expression": "happy",
+   "text": "おかえり。まず靴下を脱いで、それから話そう",
+   "speech": "[warm, gentle]おかえり。[pause][relaxed]まず靴下を脱いで、それから話そう。",
+   "voice": "voice/greet_05.wav",
+   "seed": null
+  },
+  {
+   "id": "greet_06",
+   "part": "greet",
+   "time": "evening",
+   "expression": "neutral",
+   "text": "夕飯の匂いがするね。よその家だけど",
+   "speech": "[calm, curious]夕飯のにおいがするね。[pause][deadpan]よその家だけど。",
+   "voice": "voice/greet_06.wav",
+   "seed": null
+  },
+  {
+   "id": "greet_07",
+   "part": "greet",
+   "time": "night",
+   "expression": "sleepy",
+   "text": "まだ起きてたの？ 小さい声で話そうか",
+   "speech": "<soft>[hushed, gentle]まだ起きてたの？[pause][drowsy]小さい声で、話そうか。</soft>",
+   "voice": "voice/greet_07.wav",
+   "seed": null
+  },
+  {
+   "id": "greet_08",
+   "part": "greet",
+   "time": "night",
+   "expression": "shy",
+   "text": "眠れないなら、ここにいるよ。毛布は半分こね",
+   "speech": "<soft>[tender, soft]眠れないなら、ここにいるよ。[pause][shy]もうふは、はんぶんこね。</soft>",
+   "voice": "voice/greet_08.wav",
+   "seed": null
+  },
+  {
+   "id": "idle_01",
+   "part": "idle",
+   "time": "any",
+   "expression": "neutral",
+   "text": "静かだね。こういう時間も好きだよ",
+   "speech": "[calm, soft]静かだね。[pause][content]こういう時間も、好きだよ。",
+   "voice": "voice/idle_01.wav",
+   "seed": null
+  },
+  {
+   "id": "idle_02",
+   "part": "idle",
+   "time": "any",
+   "expression": "happy",
+   "text": "窓の外、猫がいる。……と思ったら袋だった",
+   "speech": "[curious, soft]窓の外、猫がいる。[pause][deadpan]と思ったら、ふくろだった。",
+   "voice": "voice/idle_02.wav",
+   "seed": null
+  },
+  {
+   "id": "idle_03",
+   "part": "idle",
+   "time": "any",
+   "expression": "sleepy",
+   "text": "先に寝ちゃうよ。三つ数えるからね",
+   "speech": "[drowsy, soft]先に寝ちゃうよ。[pause][teasing, sleepy]みっつ、数えるからね。",
+   "voice": "voice/idle_03.wav",
+   "seed": null
+  },
+  {
+   "id": "idle_04",
+   "part": "idle",
+   "time": "any",
+   "expression": "shy",
+   "text": "別に、待ってたわけじゃ……少しだけ、待ってた",
+   "speech": "[flustered, soft]べつに、待ってたわけじゃ。[pause][shy, hushed]少しだけ、待ってた。",
+   "voice": "voice/idle_04.wav",
+   "seed": null
+  }
+ ]
 }

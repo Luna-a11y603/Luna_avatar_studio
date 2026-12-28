@@ -1,0 +1,4 @@
+interface:
+  display_name: "触ると喋るセリフを作る"
+  short_description: "キャラの口調でセリフ集と演技指定を作り、Museに渡す文まで書き出す"
+  default_prompt: "$character-tap-lines でこのキャラのセリフを作って。"

@@ -1,6 +1,6 @@
 # エージェント向けの手引き
 
-1 枚の透過イラストから、まばたき・視線・口パク・髪揺れで動くアバターを作るリポジトリ。画像を作る道具は問わない。使い方は [README.md](README.md)、座標の決め方は [skills/avatar-builder/SKILL.md](skills/avatar-builder/SKILL.md)、画面の操作は [skills/avatar-studio/SKILL.md](skills/avatar-studio/SKILL.md)。
+1 枚の透過イラストから、まばたき・視線・口パク・髪揺れで動くアバターを作るリポジトリ。画像を作る道具は問わない。使い方は [README.md](README.md)、座標の決め方は [skills/avatar-builder/SKILL.md](skills/avatar-builder/SKILL.md)、画面の操作は [skills/avatar-studio/SKILL.md](skills/avatar-studio/SKILL.md)、触ったときのセリフは [skills/character-tap-lines/SKILL.md](skills/character-tap-lines/SKILL.md)、Muse への組み込みは [docs/MUSE_SPACE.md](docs/MUSE_SPACE.md)。
 
 ## 新しいキャラを追加する
 
@@ -27,13 +27,13 @@
 
 - 絵を外部の生成サービスに送るのは、利用者がその道具を使うと決めたときだけ。送るのは `kit/face.png`。`original.png` には生成情報が残っていることがあるので送らない
 - 原画と素材を Git に入れない（`work/` は除外済み）。ビルド結果の `assets/models/<id>/` には絵が含まれるので、公開してよいか利用者に確かめてからコミットする
-- 見本の `pink-hoodie` は、頼まれていなければ変えない
+- 見本の Luna（`pink-hoodie`）は、頼まれていなければ変えない
 - 商用利用はできない。条件は [NOTICE.md](NOTICE.md)。`LICENSE.md`、`NOTICE.md`、ソース先頭と画面の作者表記は消さない
 
 ## テスト
 
 ```sh
-.venv/bin/python -m unittest tests/test_server.py tests/test_materials.py tests/test_build.py
+.venv/bin/python -m unittest tests/test_server.py tests/test_materials.py tests/test_build.py tests/test_lines.py
 node tests/fluid.mjs   # または deno run --allow-read tests/fluid.mjs
 uv run --no-project --with playwright python tests/editor.py   # 起動中のサーバー（STUDIO_URL で変更可）と Chrome を使う
 ```
