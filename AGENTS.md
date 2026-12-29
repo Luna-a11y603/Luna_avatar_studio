@@ -1,6 +1,6 @@
 # エージェント向けの手引き
 
-1 枚の透過イラストから、まばたき・視線・口パク・髪揺れで動くアバターを作るリポジトリ。画像を作る道具は問わない。使い方は [README.md](README.md)、座標の決め方は [skills/avatar-builder/SKILL.md](skills/avatar-builder/SKILL.md)、画面の操作は [skills/avatar-studio/SKILL.md](skills/avatar-studio/SKILL.md)、触ったときのセリフは [skills/character-tap-lines/SKILL.md](skills/character-tap-lines/SKILL.md)、Muse への組み込みは [docs/MUSE_SPACE.md](docs/MUSE_SPACE.md)。
+1 枚の透過イラストから、まばたき・視線・口パク・髪揺れで動くアバターを作るリポジトリ。画像を作る道具は問わない。使い方は [README.md](README.md)、座標の決め方は [skills/avatar-builder/SKILL.md](skills/avatar-builder/SKILL.md)、画面の操作は [skills/avatar-studio/SKILL.md](skills/avatar-studio/SKILL.md)、触ったときのセリフは [skills/character-tap-lines/SKILL.md](skills/character-tap-lines/SKILL.md)、Muse のスペースは [docs/MUSE_SPACE.md](docs/MUSE_SPACE.md) と [skills/muse-space/SKILL.md](skills/muse-space/SKILL.md)。Muse の VM で「この絵のキャラと話せるスペースを作って」と頼まれたら、docs/MUSE_SPACE.md の「Muse での手順」に従う。
 
 ## 新しいキャラを追加する
 
@@ -23,17 +23,31 @@
 
 自分に画像生成の機能がなければ、`face.png` と `PROMPTS.md` の場所を利用者に伝え、画像を置いてもらう。素材がない表情は簡易の線画になるので、その旨を伝える。
 
+## ホーム画面
+
+`/home.html?model=<id>` は `lines/<id>/lines.json` を読み、触った場所ごとに話す。セリフは `skills/character-tap-lines` で作り、`lines.json` をこの場所に置く。声は `lines/<id>/voice/` に置く（Git には入れない）。触れる場所は `/zones.html?model=<id>` で絵に合わせる。反応の決まりは `web/reactions.js` だけに書き、画面側に重ねて書かない。
+
+会話は `chat.py`（サーバー側）と `web/chat.js`、マイクは `web/ears.js` にある。会話には `lines/<id>/口調とペルソナ.md` が要る。LLM、声、文字起こしの接続先は利用者に確認し、外部のサービスを勝手に指定しない。`work/chat/` は利用者の会話なので、中身を読んだり消したりするのは頼まれたときだけにする。
+
+頭・手・肩・持ち物など絵にある場所を登録する。未成年、または未成年に見えるキャラには `chest` を入れない。揺れの範囲は `/shake.html?model=<id>` で塗り、共有するなら `web/shake/<id>.json` に置く。ファイルがなければ、触れる場所の `chest` の上に左右の楕円を置いて揺らす（`chestShake`）。鎖骨、肩、髪は塗らない。
+
+## Muse のスペース
+
+`scripts/make_space.py <id>` が、muse-talk の決まった版に `space/` と `web/` の描画、キャラの絵とセリフを組み込み、Muse に渡す材料（`work/space/<id>/` と zip）を作る。`lines/<id>/口調とペルソナ.md` が要る。Muse 側の手順は [skills/muse-space/SKILL.md](skills/muse-space/SKILL.md)。`web/` の `mesh_renderer.js`、`motion.js`、`reactions.js`、`shake.js` などはスペースでもそのまま動くので、サーバーへの接続や画面の要素を持ち込まない。できた zip は絵を含むので Git に入れない。
+
 ## 決まり
 
 - 絵を外部の生成サービスに送るのは、利用者がその道具を使うと決めたときだけ。送るのは `kit/face.png`。`original.png` には生成情報が残っていることがあるので送らない
 - 原画と素材を Git に入れない（`work/` は除外済み）。ビルド結果の `assets/models/<id>/` には絵が含まれるので、公開してよいか利用者に確かめてからコミットする
-- 見本の Luna（`pink-hoodie`）は、頼まれていなければ変えない
+- 見本の Luna（`pink-hoodie` と `lines/pink-hoodie/`）は、頼まれていなければ変えない
 - 商用利用はできない。条件は [NOTICE.md](NOTICE.md)。`LICENSE.md`、`NOTICE.md`、ソース先頭と画面の作者表記は消さない
 
 ## テスト
 
 ```sh
-.venv/bin/python -m unittest tests/test_server.py tests/test_materials.py tests/test_build.py tests/test_lines.py
-node tests/fluid.mjs   # または deno run --allow-read tests/fluid.mjs
+.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
+for t in fluid reactions mouth ears; do node tests/$t.mjs; done   # または deno run --allow-read
 uv run --no-project --with playwright python tests/editor.py   # 起動中のサーバー（STUDIO_URL で変更可）と Chrome を使う
+uv run --no-project --with playwright python tests/home.py     # 同上
+uv run --no-project --with playwright --with pillow python tests/space.py   # Muse のスペース。bun を使う。サーバーは不要
 ```

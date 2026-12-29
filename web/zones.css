@@ -1,0 +1,11 @@
+/* Luna Avatar Studio (c) 2026 Luna-a11y603 | PolyForm Noncommercial 1.0.0 | https://github.com/Luna-a11y603/Luna_avatar_studio */
+#stage{position:relative;margin:0 auto 12px;border-radius:14px;overflow:hidden;background:radial-gradient(#394154,#1b1f2c)}
+#stage canvas{height:100%;margin:0;background:none;border-radius:0}
+#shapes{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#shapes ellipse{fill-opacity:.16;stroke-width:2;vector-effect:non-scaling-stroke}#shapes ellipse.on{fill-opacity:.36;stroke-width:3}
+#shapes text{fill:#fff;stroke:#10121a;paint-order:stroke;text-anchor:middle;dominant-baseline:middle;font-weight:700;pointer-events:none}
+#shapes circle{stroke:#fff;vector-effect:non-scaling-stroke;stroke-width:2;cursor:nwse-resize}
+#parts button{display:flex;align-items:center;gap:7px}#parts i{width:11px;height:11px;border-radius:50%}
+header,button,select{touch-action:manipulation}button,select{min-height:42px}
+#paint{position:absolute;inset:0;width:100%;height:100%;opacity:.5;touch-action:none;cursor:crosshair}#paint.off{opacity:0}
+.row button i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px}

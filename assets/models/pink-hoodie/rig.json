@@ -148,10 +148,10 @@
       "file": "iris_left.png",
       "z": 32,
       "bbox": [
-        736,
-        385,
-        59,
-        65
+        733,
+        395,
+        58,
+        56
       ],
       "visible": true,
       "offsetX": 0,
@@ -167,10 +167,10 @@
       "file": "iris_right.png",
       "z": 33,
       "bbox": [
-        893,
-        347,
-        57,
-        67
+        890,
+        343,
+        63,
+        72
       ],
       "visible": true,
       "offsetX": 0,

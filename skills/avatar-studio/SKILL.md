@@ -23,6 +23,15 @@ URL は http://127.0.0.1:8765/ 。以下のコマンドはリポジトリのル�
 
 表示だけなら追加のインストールは不要。モデルを作るときは `uv venv --python 3.12 && uv pip install -r requirements.txt`。PC を再起動するとサーバーは止まるので、起動し直す。
 
+ホーム画面で会話も使うときは、LLM（`llama-server` など）と声のサーバーを先に起動し、スタジオに接続先を付ける（詳しくは README の「会話する」）。LLM と声の URL は利用者に確認し、外部のサービスを勝手に指定しない。声は irodori-cpu の例。
+
+```bash
+mkdir -p work && nohup irodori-cpu serve irodori-tts-v5-mf --low-memory --port 8790 --voices-dir "$PWD/work/voices" >> work/voice-server.log 2>&1 < /dev/null &
+```
+```bash
+nohup python3 server.py --port 8765 --llm-endpoint http://127.0.0.1:<LLMのポート>/v1/chat/completions --tts-endpoint http://127.0.0.1:8790/v1/audio/speech >> work/server.log 2>&1 < /dev/null &
+```
+
 ## 更新・再起動
 
 - ポートを使っているプロセスと、その作業フォルダを確かめてから止める。別のアプリなら止めずに利用者へ伝える。

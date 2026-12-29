@@ -33,7 +33,7 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(code, 0, log)
         self.assertNotIn('警告', log)
         built = (self.tmp / 'out/lines.json').read_text(encoding='utf-8')
-        self.assertEqual(built, (ROOT / 'examples/lines.example.json').read_text(encoding='utf-8'))
+        self.assertEqual(built, (ROOT / 'lines/pink-hoodie/lines.json').read_text(encoding='utf-8'))
         rig = json.loads((ROOT / 'assets/models' / self.spec['model'] / 'rig.json').read_text(encoding='utf-8'))
         self.assertEqual(self.spec['hit_zones']['canvas'], rig['canvasSize'])
         self.assertIn('【揺れ】', self.message())

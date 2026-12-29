@@ -1,0 +1,41 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1c1a2b"><title>ホーム | Luna</title>
+<link rel="stylesheet" href="/home.css"></head><body>
+<div id="back" aria-hidden="true"></div>
+<canvas id="live" role="img" aria-label="キャラクター。触ると反応します"></canvas>
+<div id="clock"><time id="time"></time><span id="date"></span></div>
+<button id="open" aria-label="設定を開く"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+<button id="chat-open" aria-label="話しかける" aria-expanded="false" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5z"/></svg></button>
+<div id="bubble" role="status"></div>
+<form id="composer" hidden autocomplete="off"><button type="button" id="log-open">履歴</button><input id="message" maxlength="500" enterkeyhint="send" aria-label="メッセージ" placeholder="話しかける"><button type="button" id="mic" aria-label="声で入力する" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button><button id="send">送る</button></form>
+<dialog id="log" aria-labelledby="log-title">
+<header><h1 id="log-title">会話</h1><button id="log-close">閉じる</button></header>
+<div id="turns"></div>
+<section><h2>覚えていること</h2><ul id="memories"></ul>
+<form id="memory-form" class="row"><input id="memory" maxlength="120" aria-label="覚えてほしいこと" placeholder="覚えてほしいこと"><button>追加</button></form></section>
+<section><button id="forget">会話の履歴を消す</button><p id="log-note" role="status"></p></section>
+</dialog>
+<dialog id="settings" aria-labelledby="settings-title">
+<header><h1 id="settings-title">設定</h1><button id="close">閉じる</button></header>
+<section><h2>キャラ</h2>
+<label class="line">アバター<select id="model"><option value="default">ルームウェア</option></select></label>
+<label class="line" id="name-row">呼び名<input id="name" maxlength="20" autocomplete="off"></label>
+<p id="name-note"></p>
+<label>大きさ<output id="scaleVal"></output><input type="range" id="scale" min="50" max="200"></label>
+<label>左右<output id="xVal"></output><input type="range" id="x" min="-50" max="50"></label>
+<label>上下<output id="yVal"></output><input type="range" id="y" min="-50" max="50"></label>
+<div class="row"><button id="recenter">位置を戻す</button><a class="button" id="zones" href="/zones.html">触れる場所を直す</a><a class="button" id="shake" href="/shake.html">揺れる範囲を塗る</a><a class="button" id="face" href="/edit.html">表情を直す</a></div></section>
+<section><h2>背景</h2><div id="backs"></div>
+<div class="row"><button id="add-back">背景を追加</button><button id="remove-back">選んだ背景を消す</button><button id="restore-backs" hidden>消した背景を戻す</button><input type="file" id="back-file" accept="image/*" multiple hidden></div>
+<p id="back-note" role="status"></p></section>
+<section><h2>声と吹き出し</h2>
+<label class="check"><input type="checkbox" id="voice">声を出す</label>
+<label class="check"><input type="checkbox" id="bubble-on">吹き出しを出す</label>
+<label class="check"><input type="checkbox" id="auto-hide">話し終えたら吹き出しを消す</label>
+<label class="line">吹き出しの形<select id="style"></select></label>
+<p id="lines-note"></p><p id="chat-note"></p></section>
+<a class="button" id="studio" href="/">スタジオを開く</a>
+</dialog>
+<script type="module" src="/home.js"></script></body></html>
