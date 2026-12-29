@@ -1,0 +1,18 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>揺れる範囲 | Luna</title><link rel="stylesheet" href="/edit.css"><link rel="stylesheet" href="/zones.css"></head><body>
+<header><strong>揺れる範囲</strong><select id="model" aria-label="アバター"><option value="default">ルームウェア</option></select><a id="home" href="/home.html">ホームへ戻る</a><button id="undo" disabled>元に戻す</button><button id="save" disabled>このモデルに保存</button></header>
+<main><article><div id="stage"><canvas id="live"></canvas><canvas id="paint" role="application" aria-label="揺れる範囲。指やマウスでなぞって塗ります"></canvas></div>
+<p id="status" role="status">読み込み中…</p></article><aside id="tools">
+<section><h2>塗る</h2><div class="row" id="side"><button data-side="left"><i style="background:#ff8fb8"></i>画面の左</button><button data-side="right"><i style="background:#7fd4e8"></i>画面の右</button></div>
+<div class="row" id="tool"><button data-tool="add">塗る</button><button data-tool="subtract">消す</button><button data-tool="move">動かす</button></div>
+<label>ブラシの太さ<output id="brushVal"></output><input type="range" id="brush" min="1" max="14" value="6"></label>
+<p>動かしたい所だけを塗ります。塗っていない所はまったく動きません。まん中ほど大きく動くので、鎖骨・肩・髪は避けて、輪郭より少し内側まで塗ると自然です。「胸に楕円を置く」で形を置いてから、「動かす」でずらし、塗る・消すで整えると早くできます。</p>
+<div class="row"><button id="egg">胸に楕円を置く</button><button id="clear">この側を全部消す</button></div></section>
+<section><h2>試す</h2><div class="row"><button id="try">この側を揺らす</button><button id="try-both">両方を揺らす</button></div>
+<p>続けて押すと、触ったときと同じように4回目まで少しずつ大きく揺れます。15秒あくと元の大きさに戻ります。塗った所のまん中を触ると、段階は上がらずにその側が揺れます。</p></section>
+<section><h2>揺れ方</h2><label>強さ<output id="amountVal"></output><input type="range" id="amount" min="20" max="160"></label>
+<label>減衰の強さ<output id="falloffVal"></output><input type="range" id="falloff" min="1" max="3.5" step="0.1"></label>
+<p>減衰を強くすると、まん中だけが動き、縁は静かになります。弱くすると、塗った所全体が大きく動きます。</p></section>
+<section><h2>設定ファイル</h2><div class="row"><button id="download">書き出す</button><button id="import">読み込む</button><input id="file" type="file" accept=".json" hidden><button id="reset">はじめに戻す</button></div>
+<p id="where"></p></section></aside></main>
+<script type="module" src="/shake-edit.js"></script></body></html>

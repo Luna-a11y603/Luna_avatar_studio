@@ -10,7 +10,8 @@
 - 閉じた目や開いた口は、同じ絵の目や口だけを描き替えて作ります。ChatGPT、Nano Banana、手描きなど、道具は問いません
 - 仕組みとつまずいた点は [作り方](docs/HOW_IT_WORKS.md) にまとめました
 - 触ったときのセリフは、同梱の [character-tap-lines](skills/character-tap-lines/SKILL.md) で作れます。口調を決めて、約 60 本のセリフと読み上げの指定を書き出します
-- Muse のスペースに置いて、触ると話すようにする方法は [Muse での作り方](docs/MUSE_SPACE.md) にあります
+- **Muse のスペースで話せます。** 絵を 1 枚渡すだけで、Muse がキャラを動かし、会話・通話・触ったときの声まで作ります。手順は [Muse で話す](docs/MUSE_SPACE.md) にあります
+- PC では、触ると話す[ホーム画面](#ホーム画面触ると喋る)と、手元の LLM との[会話](#会話する)も使えます
 
 ## 動かしてみる
 
@@ -37,6 +38,7 @@ http://127.0.0.1:8765/ を開くと見本キャラの Luna が動きます。マ
 | 体の一部を柔らかく揺らす | 「物理揺れ編集」で範囲を塗り、「プレビュー」 |
 | 配信に出す | 「OBS URL」をコピーし、OBS の「ブラウザ」ソースに貼る（背景は透過） |
 | 録画する | 「動画録画」（MP4 か WebM。ブラウザの対応による） |
+| 触ると喋る画面で見る | 「ホーム画面で動かす」（`/home.html`） |
 
 OBS に貼った画面は独立して動きます。まばたきなどの待機の動きは出ますが、スタジオ側で話させた声や表情には連動しません。設定を変えたら URL をコピーし直してください。
 
@@ -47,6 +49,75 @@ python3 server.py --tts-endpoint http://127.0.0.1:8000/v1/audio/speech
 ```
 
 URL は自分の TTS のものに変えます。起動時に許可した接続先にだけ送信します。TTS は付属しません。
+
+## ホーム画面（触ると喋る）
+
+http://127.0.0.1:8765/home.html を開くと、キャラが画面いっぱいに出て、触った場所ごとのセリフを話します。スマホの縦画面にも合わせています。
+
+- **セリフ**: `lines/<モデルID>/lines.json` を読みます。作り方は `skills/character-tap-lines` です。見本は [Luna のセリフ](lines/pink-hoodie/lines.json) です。専用セリフがなくても、頭は笑顔、手はウィンク、肩は驚きで反応し、軽くうなずきます（端末の「動きを減らす」が有効な場合を除く）
+- **声**: `lines/<モデルID>/voice/` に音声ファイルを置くと再生します。ファイルがないセリフは、字幕と口の動きだけになります。声は Git に入りません
+- **反応**: 直近 5 本は繰り返しません。同じ場所を続けて触ると、回数に合ったセリフになります。90 秒触らないと 2 回まで話しかけます。数字は `lines.json` の `rules` で変えられます
+- **触れる場所**: 設定の「触れる場所を直す」（`/zones.html`）で、絵の上の楕円を動かします。別の端末でも使うときは、書き出したファイルを `lines/<モデルID>/zones.json` に置きます
+- **揺れ**: 触れる場所に「胸」があれば、その上に左右の楕円を置いて、触ると柔らかく揺らします。設定の「揺れる範囲を塗る」（`/shake.html`）で、範囲を左右別々になぞって塗り直せます。「胸に楕円を置く」で置き直し、「動かす」でずらせます。続けて触ると 4 回目まで少しずつ大きく揺れ、体は触った側へ少し傾きます。「減衰の強さ」を上げると、まん中だけが動きます。別の端末や Muse のスペースでも使うときは、書き出したファイルを `web/shake/<モデルID>.json` に置きます。スタジオの「物理揺れ編集」（自動で揺れ続ける）とは別の設定です
+- **背景**: 設定で画像を追加したり、消したりできます。最初から入っている背景は、消してもあとで戻せます。追加した画像はこのブラウザの中だけに保存し、どこにも送りません
+
+反応の計算は `web/reactions.js`、揺れは `web/shake.js` にまとまっていて、画面に依存しません。Muse のスペースでも同じものを使っています。
+
+## 会話する
+
+ホーム画面の右上の吹き出しボタンから、文字で話しかけられます。返事は 1 文ずつ届き、表情を変えながら話します。次の 3 つを用意します。
+
+1. **口調の資料**: `lines/<モデルID>/口調とペルソナ.md`。`skills/character-tap-lines` で作れます。`lines.json` があれば、話し方の見本にも使います
+2. **LLM**: OpenAI 互換のもの。`--llm-endpoint` で指定します。`llama-server` なら、英語混じりや空の返事を防ぐ形式の指定も自動で付きます。日本語ロールプレイ用の [edama-petit-0.1-31b-a3b-roleplay](https://huggingface.co/StudioYebisu-ship-it/edama-petit-0.1-31b-a3b-roleplay-ja-gguf)（`TQ2_0-Ternary`、約 10GB、Apache-2.0）は、Mac mini（M6、24GB）で最初の一文が 1 秒前後でした。`llama-server` には `--jinja --chat-template-kwargs '{"enable_thinking":false}'` を付けます。鍵が要るときは環境変数 `LLM_API_KEY` に入れます
+3. **声（なくても可）**: [irodori-cpu](https://github.com/nyosegawa/irodori-cpu) と、声のファイル `work/voices/<モデルID>.voice.gguf`。自分で作った声か、本人の了承がある声だけを使ってください。声の作り方は irodori-cpu の説明にあります
+
+```bash
+irodori-cpu serve irodori-tts-v5-mf --low-memory --port 8790 --voices-dir work/voices
+```
+
+```bash
+python3 server.py --port 8765 --llm-endpoint http://127.0.0.1:8080/v1/chat/completions --tts-endpoint http://127.0.0.1:8790/v1/audio/speech
+```
+
+会話と「覚えていること」は `work/chat/` に保存し、Git には入りません。どちらも画面の「履歴」から見て消せます。会話の文と口調の資料は、指定した LLM にだけ送ります。外部のサービスを指定すると、そこへ送られます。
+
+### 声で話しかける
+
+文字起こしのサーバーを指定すると、入力欄にマイクのボタンが出ます。押して話し、0.7 秒黙ると文字が入力欄に入るので、確かめて送ります。もう一度押すと、黙るのを待たずに区切れます。1 回は 15 秒までです。
+
+`llama-server` で [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) の GGUF を、会話用とは別のポートで動かします。日本語の指定が効くのは、2026 年 12 月 21 日以降の llama.cpp です。
+
+```bash
+llama-server -m <Qwen3-ASR の .gguf> --mmproj <mmproj の .gguf> --port 8081 --ctx-size 2048 --parallel 1 --cache-ram 0
+```
+
+```bash
+python3 server.py --port 8765 --llm-endpoint … --tts-endpoint … --stt-endpoint http://127.0.0.1:8081/v1/audio/transcriptions
+```
+
+`--ctx-size` は省かないでください。省くと長い文脈の分まで確保し、0.6B でも 7GB 以上のメモリを使います。15 秒の録音には 2048 で足ります。[Q8 版](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF)は Mac mini（M6、24GB）で 1 文が平均 0.14 秒、約 1.4GB でした。疑問文の「？」はよく落ちます。
+
+録音は指定した接続先にだけ送り、保存しません。ブラウザがマイクを許すのは、同じ PC の `localhost` か HTTPS だけです。スマホから使うときは、HTTPS で開ける仕組み（VPN の機能など）を用意し、その名前を `--allow-host` で許可します。
+
+## Muse のスペースで話す
+
+返事を Muse のエージェントに任せて、Muse のスペースの中でキャラと話せます。手元の LLM やサーバーは要りません。絵を渡して Muse にすべて任せる方法は [Muse で話す](docs/MUSE_SPACE.md) にあります。
+
+PC で作ったモデルを持ち込むこともできます。`lines/<モデルID>/口調とペルソナ.md` があるモデルで、次を実行します。
+
+```bash
+.venv/bin/python scripts/make_space.py <モデルID>
+```
+
+`work/space/<モデルID>.zip` ができます。Muse のチャットに添付して、次のように頼みます。
+
+```text
+添付のzipを /home/hatch/live2d-space/ に展開して、中の SKILL.md に従って、このキャラと話せるスペースを作って。
+```
+
+- zip にはキャラの絵、口調、セリフが入り、Muse に送られます。原画と声は入りません。声は Muse の中で用意します
+- 会話と「覚えていること」は Muse のスペースに保存され、ホーム画面の記録とはつながりません
+- 元にする muse-talk の版は `scripts/make_space.py` に固定しています。Muse の SDK は公開されていないため、`tests/space.py` は代わりの SDK で組み立てて確かめます
 
 ## 自分のキャラを動かす
 
@@ -118,17 +189,27 @@ uv venv --python 3.12 && uv pip install -r requirements.txt
 ## テスト
 
 ```bash
-.venv/bin/python -m unittest tests/test_server.py tests/test_materials.py tests/test_build.py tests/test_lines.py
+.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
 ```
 
 ```bash
-node tests/fluid.mjs
+for t in fluid reactions mouth ears; do node tests/$t.mjs; done
 ```
 
 サーバーを起動した状態で、Google Chrome を使う画面のテストもあります。
 
 ```bash
 uv run --no-project --with playwright python tests/editor.py
+```
+
+```bash
+uv run --no-project --with playwright python tests/home.py
+```
+
+Muse のスペースのテストは [bun](https://bun.sh/) を使います。サーバーは要りません。
+
+```bash
+uv run --no-project --with playwright --with pillow python tests/space.py
 ```
 
 ## ライセンス

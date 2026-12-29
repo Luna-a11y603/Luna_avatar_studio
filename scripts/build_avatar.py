@@ -6,7 +6,7 @@ import cv2 as cv
 import numpy as np
 from PIL import Image
 import materials
-from iris import complete
+from iris import complete, fill_white, find_white, outline, white_share
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
@@ -216,19 +216,17 @@ def build(spec, source, out):
             gate=cv.min(gate,moving[i])
         aperture=np.maximum(aperture,gate)
         x,y,rx,ry,deg=e['iris']
-        iris=np.zeros_like(gate)
-        cv.ellipse(iris,absolute([x,y]),(rx,ry),deg,0,360,255,-1,cv.LINE_AA)
-        # Clip the pupil before moving it to prevent carrying the lash line.
-        pupil=cv.min(gate,iris)
-        layer(['iris_left','iris_right'][i],complete(original,pupil,(absolute([x,y]),(rx,ry),deg)))
+        ellipse=(absolute([x,y]),(rx,ry),deg)
+        white=find_white(original,gate,ellipse)
+        shape=outline(gate,white,ellipse)
+        spill=white_share(gate,white,ellipse)
+        if spill>.25: print(f'  {("左","右")[i]}目: 瞳の楕円の {spill:.0%} が白目です。iris を瞳の輪郭に合わせてください')
+        if not white.any(): print(f'  {("左","右")[i]}目: 白目の色を読み取れず、共通の色で補いました。視線を動かして境目を確認してください')
+        layer(['iris_left','iris_right'][i],complete(original,gate,shape))
         sclera[cut>0]=original[cut>0]
         sclera[:,:,3]=np.maximum(sclera[:,:,3],cut)
-        yy,xx=np.where(pupil>0)
-        tone=np.clip((yy-y)/ry+.65,0,1)[:,None]
-        # Fade the white in with the pupil edge, or it shows as a thin ring over the lashes.
-        white=[207,204,221]+tone*[37,36,22]
-        k=pupil[yy,xx,None]/255.
-        sclera[yy,xx,:3]=white*k+sclera[yy,xx,:3]*(1-k)
+        filled=fill_white(original,gate,white,shape)
+        sclera[gate>0,:3]=filled[gate>0,:3]
         # Below the eye along the tilt of the face. Straight down the image would land off centre.
         inward=(1,-1)[i]*.01
         cx,cy=np.rint(np.array(absolute(e['center']))+between*inward+np.array([-between[1],between[0]])*.275).astype(int).tolist()
@@ -396,7 +394,8 @@ def main():
         shutil.copytree(output,folder,dirs_exist_ok=args.replace)
     catalog=ASSETS/'models.json'
     records=read(catalog) if catalog.exists() else []
-    entry={'id':key,'name':rig['name']}
+    old=next((item for item in records if item['id']==key),{})
+    entry={**old,'id':key,'name':rig['name']}
     # The first entry opens by default, so a rebuild keeps its place.
     entries=[entry if item['id']==key else item for item in records]
     if entry not in entries: entries.append(entry)

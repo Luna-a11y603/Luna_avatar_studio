@@ -179,7 +179,12 @@ export class AvatarMeshRenderer {
     const folder = rigUrl.slice(0,rigUrl.lastIndexOf("/"));
     const res = await fetch(`${rigUrl}?t=${Date.now()}`);
     if (!res.ok) throw new Error(`Failed to load ${rigUrl}: HTTP ${res.status}`);
-    this.rig = await res.json();
+    return this.setRig(await res.json(), (file) => this._loadImage(`${folder}/parts/${file}?t=${Date.now()}`));
+  }
+
+  /** Show a rig whose pictures come from loadImage(file), wherever they are kept. */
+  async setRig(rig, loadImage) {
+    this.rig = rig;
 
     // Clean previous textures
     const gl = this.gl;
@@ -197,7 +202,7 @@ export class AvatarMeshRenderer {
     // Load all part images in parallel
     const entries = await Promise.all(
       this.rig.layers.map(async (cfg) => {
-        const img = await this._loadImage(`${folder}/parts/${cfg.file}?t=${Date.now()}`);
+        const img = await loadImage(cfg.file);
         return { cfg, img };
       })
     );
@@ -366,8 +371,20 @@ export class AvatarMeshRenderer {
       basePos,
       deformedPos,
       vertCount,
+      indices,
       indexCount: indices.length,
     };
+  }
+
+  /** Show the face large, keep the head on screen and let the feet run off the bottom. Percentages move it. */
+  framePortrait({ scale: percent = 100, x = 0, y = 0 } = {}) {
+    const [w, h] = this.rig.canvasSize, W = this.canvas.width, H = this.canvas.height;
+    const contain = Math.min(W / w, H / h), cover = Math.max(W / w, H / h);
+    const scale = Math.min(cover * 0.92, contain * 1.35) * percent / 100;
+    const top = Math.max(H - h * scale, H * 0.03), head = (this.rig.pivots.head[0] + w / 2) / 2;
+    this.zoom = scale / Math.min(W * 0.94 / w, H * 0.96 / h);
+    this.panX = (w / 2 - head) * scale + W * x / 100;
+    this.panY = top + h * scale / 2 - H / 2 + H * y / 100;
   }
 
   resize() {
@@ -488,6 +505,57 @@ export class AvatarMeshRenderer {
     gl.drawElements(gl.TRIANGLES, layer.indexCount, gl.UNSIGNED_SHORT, 0);
   }
 
+  // Where a point of the original picture is on the page now, ignoring the pose.
+  toPage(x, y) {
+    const rect = this.canvas.getBoundingClientRect(), v = this.view, k = this.canvas.width / rect.width;
+    return [
+      rect.left + rect.width / 2 + ((x - v.x) * v.scale) / k,
+      rect.top + rect.height / 2 + ((y - v.y) * v.scale) / k,
+    ];
+  }
+
+  // The point of the original picture drawn at this place of the page, following the moving mesh.
+  // Null over the background.
+  pick(pageX, pageY) {
+    if (!this.view) return null;
+    const rect = this.canvas.getBoundingClientRect(), v = this.view, k = this.canvas.width / rect.width;
+    const x = v.x + ((pageX - rect.left - rect.width / 2) * k) / v.scale;
+    const y = v.y + ((pageY - rect.top - rect.height / 2) * k) / v.scale;
+    for (const layer of [...this.layerList].reverse()) {
+      // Parts of the face always lie on another layer, and hidden ones keep an old pose.
+      if (!layer.cfg.visible || /^(eye|iris|mouth|blush)/.test(layer.cfg.id)) continue;
+      const at = this._pointInMesh(layer, x, y);
+      if (at && this._opaque(layer, at)) return at;
+    }
+    return null;
+  }
+
+  _pointInMesh(layer, x, y) {
+    const { deformedPos: d, basePos: b, indices } = layer;
+    for (let i = 0; i < indices.length; i += 3) {
+      const [p, q, r] = [indices[i] * 2, indices[i + 1] * 2, indices[i + 2] * 2];
+      const x1 = d[q] - d[p], y1 = d[q + 1] - d[p + 1], x2 = d[r] - d[p], y2 = d[r + 1] - d[p + 1];
+      const area = x1 * y2 - x2 * y1;
+      if (!area) continue;
+      const s = ((x - d[p]) * y2 - (y - d[p + 1]) * x2) / area;
+      const t = ((y - d[p + 1]) * x1 - (x - d[p]) * y1) / area;
+      if (s < 0 || t < 0 || s + t > 1) continue;
+      return [b[p] + s * (b[q] - b[p]) + t * (b[r] - b[p]), b[p + 1] + s * (b[q + 1] - b[p + 1]) + t * (b[r + 1] - b[p + 1])];
+    }
+    return null;
+  }
+
+  // A finger is wide, so gaps between strands of hair still count.
+  _opaque(layer, [x, y]) {
+    const size = 13, c = document.createElement("canvas");
+    c.width = c.height = size;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    const [left, top, w, h] = layer.cfg.bbox, img = layer.source;
+    const sx = img.width / w, sy = img.height / h;
+    ctx.drawImage(img, (x - left) * sx - size / 2, (y - top) * sy - size / 2, size, size, 0, 0, size, size);
+    return ctx.getImageData(0, 0, size, size).data.some((v, i) => i % 4 === 3 && v > 40);
+  }
+
   // Draw a layer only where the mask layer is opaque.
   _drawInside(mask, layer, opacity, xMin = -1e9, xMax = 1e9) {
     const gl = this.gl;
@@ -540,6 +608,7 @@ export class AvatarMeshRenderer {
     const viewScale = fitScale * this.zoom;
     const viewCenterX = imgW * 0.5 - this.panX / viewScale;
     const viewCenterY = imgH * 0.5 - this.panY / viewScale;
+    this.view = { scale: viewScale, x: viewCenterX, y: viewCenterY };
 
     gl.uniform2f(this.uCanvasSize, this.canvas.width, this.canvas.height);
     gl.uniform2f(this.uViewCenter, viewCenterX, viewCenterY);

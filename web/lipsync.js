@@ -9,6 +9,19 @@
  *   3. Built-in synthetic Japanese speech-cadence test / Web Speech API fallback
  */
 
+import { fromSound, fromText, mouthAt } from "./mouth.js";
+
+// A tenth of a second of quiet, played in a tap so the phone lets the element play later.
+function silence() {
+  const rate = 8000, samples = rate / 10, view = new DataView(new ArrayBuffer(44 + samples * 2));
+  const text = (at, word) => [...word].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"); view.setUint32(4, 36 + samples * 2, true); text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true); text(36, "data"); view.setUint32(40, samples * 2, true);
+  return "data:audio/wav;base64," + btoa(String.fromCharCode(...new Uint8Array(view.buffer)));
+}
+
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -16,15 +29,15 @@ function clamp(v, lo, hi) {
 export class LipSyncEngine {
   constructor() {
     this.ctx = null;
-    this.analyser = null;
     this.sourceNode = null;
     this.gainNode = null;
     this.audioEl = new Audio();
     this.audioEl.crossOrigin = "anonymous";
     this.mediaElSource = null;
+    this.clip = null;
+    this.log = null; // set by a page to see what playback does
 
-    this.freqData = null;
-    this.timeData = null;
+    this.track = null; // how the mouth moves for what is playing now
 
     this.mouthOpen = 0;
     this.mouthRound = 0;
@@ -32,10 +45,7 @@ export class LipSyncEngine {
     this.vowelLabel = "閉";
     this.isPlaying = false;
 
-    // Sensitivity & smoothing controls
-    this.sensitivity = 2.4;
-    this.noiseFloor = 0.015;
-    this.smoothing = 0.28;
+    this.sensitivity = 2.4; // 2.4 = as analysed
 
     // Optional synthetic demo mode (for quick testing without audio files)
     this.demoActive = false;
@@ -69,21 +79,19 @@ export class LipSyncEngine {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
-      this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 1024;
-      this.analyser.smoothingTimeConstant = 0.45;
       this.gainNode = this.ctx.createGain();
-
-      this.mediaElSource = this.ctx.createMediaElementSource(this.audioEl);
-      this.mediaElSource.connect(this.analyser);
-      this.analyser.connect(this.gainNode);
       this.gainNode.connect(this.ctx.destination);
-
-      this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
-      this.timeData = new Float32Array(this.analyser.fftSize);
     }
-    if (this.ctx.state === "suspended") {
-      this.ctx.resume();
+    // Safari pauses ("suspended") or, after a call or the microphone, "interrupted".
+    if (this.ctx.state !== "running") this.ctx.resume().catch(() => {});
+  }
+
+  // Wire the <audio> element in only when it is used: iPhone Safari has gone quiet with it attached.
+  _ensureElementSource() {
+    this._ensureAudioContext();
+    if (!this.mediaElSource) {
+      this.mediaElSource = this.ctx.createMediaElementSource(this.audioEl);
+      this.mediaElSource.connect(this.gainNode);
     }
   }
 
@@ -91,17 +99,110 @@ export class LipSyncEngine {
    * Load an audio Blob or File and play it immediately.
    */
   async playBlob(blob, autoplay = true) {
-    this._ensureAudioContext();
+    this._ensureElementSource();
     if (this.currentObjectUrl) {
       URL.revokeObjectURL(this.currentObjectUrl);
     }
-    this.currentObjectUrl = URL.createObjectURL(blob);
+    this.track = null;
+    this.audioEl.pause();
+    const url = (this.currentObjectUrl = URL.createObjectURL(blob));
+    let track = null;
+    try {
+      track = this._analyse(await this.ctx.decodeAudioData(await blob.arrayBuffer()));
+    } catch {
+      // The browser may still play it; the mouth then stays closed.
+    }
+    if (this.currentObjectUrl !== url) return url; // replaced while decoding
+    this.track = track;
     this.audioEl.src = this.currentObjectUrl;
     this.audioEl.currentTime = 0;
     if (autoplay) {
       await this.audioEl.play();
     }
     return this.currentObjectUrl;
+  }
+
+  _analyse(buffer) {
+    return fromSound(buffer.getChannelData(0), buffer.sampleRate);
+  }
+
+  /** Call from a tap, so that phones let later clips play. */
+  unlock() {
+    this._ensureAudioContext();
+    // Phones let a page play sound later only through an element it has played in a tap.
+    if (!this.voiceEl) {
+      this.voiceEl = new Audio();
+      this.voiceEl.preload = "auto";
+      this.voiceEl.playsInline = true;
+    }
+    if (!this.voiceBlessed && !this.clip) {
+      this.voiceBlessed = true;
+      this.voiceEl.src = this.quiet ??= silence();
+      // Replacing it with a voice at once also aborts this; that still counts as played.
+      this.voiceEl.play().then(
+        () => this.log?.("unlock ok"),
+        (e) => {
+          this.log?.(`unlock ${e.name}`);
+          if (e.name === "NotAllowedError") this.voiceBlessed = false;
+        },
+      );
+    }
+  }
+
+  /**
+   * Play one short recording and resolve when it ends or is replaced. Only one clip sounds at a time.
+   * It plays through an <audio> element rather than Web Audio: iPhone Safari stops a Web Audio
+   * context after the microphone or a while in the background, and mutes it with the ring switch.
+   */
+  playClip(bytes) {
+    this.unlock();
+    this.stopClip();
+    const el = this.voiceEl;
+    const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+    this.demoActive = false;
+    this.isPlaying = true;
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (error) => {
+        if (done) return;
+        done = true;
+        el.removeEventListener("ended", ended);
+        el.removeEventListener("error", failed);
+        URL.revokeObjectURL(url);
+        if (this.clip === clip) {
+          this.clip = null;
+          this.isPlaying = false;
+        }
+        error ? reject(error) : resolve();
+      };
+      const ended = () => {
+        this.log?.("ended");
+        finish();
+      };
+      const failed = (e) => {
+        this.log?.(`play ${e?.name ?? "error"} ${e?.message ?? el.error?.code ?? ""}`);
+        finish(new Error("再生できません"));
+      };
+      const clip = (this.clip = { el, finish, track: null });
+      el.addEventListener("ended", ended);
+      el.addEventListener("error", failed);
+      el.src = url;
+      // Start in the same turn as the tap that asked for it, before the slow part.
+      el.play().then(() => this.log?.(`play ok ctx=${this.ctx.state}`), failed);
+      // Decoding empties the buffer it is given, so keep the caller's copy.
+      this.ctx
+        .decodeAudioData(bytes.slice(0))
+        .then((buffer) => (clip.track = this._analyse(buffer)))
+        .catch(() => {}); // It still plays; the mouth then stays closed.
+    });
+  }
+
+  stopClip() {
+    const clip = this.clip;
+    this.demoActive = false;
+    if (!clip) return;
+    clip.el.pause();
+    clip.finish();
   }
 
   /**
@@ -166,9 +267,7 @@ export class LipSyncEngine {
     utter.rate = 1.05;
 
     utter.onstart = () => {
-      this.demoActive = true;
-      this.demoStartTime = performance.now();
-      this.demoEndTime = this.demoStartTime + Math.max(1500, cleanText.length * 170);
+      this._mime(cleanText, Math.max(1.5, cleanText.length * 0.17));
       this._emitStatus("ブラウザTTS再生中（リップシンク）");
     };
     utter.onend = () => {
@@ -182,14 +281,17 @@ export class LipSyncEngine {
     window.speechSynthesis.speak(utter);
   }
 
-  /**
-   * Silent visual cadence test (lets you verify A/O/closed lip-sync immediately).
-   */
-  startDemoSpeech(durationSec = 4.0) {
+  /** Move the mouth to a text without sound: a test, or a line that has no recording. */
+  startDemoSpeech(durationSec = 4.0, text = "こんにちは、きょうはなにをしてあそぼうか。") {
+    this._mime(text, durationSec);
+    this._emitStatus("リップシンク・テスト再生中");
+  }
+
+  _mime(text, seconds) {
+    this.demoTrack = fromText(text, seconds);
     this.demoActive = true;
     this.demoStartTime = performance.now();
-    this.demoEndTime = this.demoStartTime + durationSec * 1000;
-    this._emitStatus("リップシンク・テスト再生中");
+    this.demoEndTime = this.demoStartTime + seconds * 1000;
   }
 
   stop() {
@@ -207,72 +309,28 @@ export class LipSyncEngine {
    * Call once per animation frame to update mouthOpen, mouthRound, volume, and vowelLabel.
    */
   update(dt) {
-    let targetOpen = 0;
-    let targetRound = 0;
-
-    if (this.isPlaying && this.analyser && this.timeData && this.freqData) {
-      this.analyser.getFloatTimeDomainData(this.timeData);
-      this.analyser.getByteFrequencyData(this.freqData);
-
-      // Compute RMS volume
-      let sumSq = 0;
-      for (let i = 0; i < this.timeData.length; i++) {
-        const s = this.timeData[i];
-        sumSq += s * s;
-      }
-      const rms = Math.sqrt(sumSq / this.timeData.length);
-      this.volume = rms;
-
-      if (rms > this.noiseFloor) {
-        const norm = clamp((rms - this.noiseFloor) * this.sensitivity * 3.8, 0, 1);
-        targetOpen = Math.pow(norm, 0.78);
-
-        // Estimate vowel roundness (O/U have stronger low F1+F2 200..900Hz vs A/E/I 900..3000Hz)
-        const sampleRate = this.ctx ? this.ctx.sampleRate : 44100;
-        const binHz = sampleRate / this.analyser.fftSize;
-        const lowStart = Math.max(1, Math.floor(180 / binHz));
-        const lowEnd = Math.floor(850 / binHz);
-        const midEnd = Math.floor(2600 / binHz);
-
-        let lowEnergy = 0;
-        let midEnergy = 0;
-        for (let i = lowStart; i < lowEnd && i < this.freqData.length; i++) {
-          lowEnergy += this.freqData[i];
-        }
-        for (let i = lowEnd; i < midEnd && i < this.freqData.length; i++) {
-          midEnergy += this.freqData[i];
-        }
-        const ratio = lowEnergy / Math.max(1, lowEnergy + midEnergy);
-        // Higher low-frequency dominance -> rounded O/U mouth shape
-        targetRound = clamp((ratio - 0.38) * 3.1, 0, 1);
-      }
+    let target = [0, 0];
+    if (this.isPlaying) {
+      // What is heard now left the program a moment ago.
+      const late = this.ctx?.outputLatency || 0;
+      if (this.clip) target = this.clip.track ? mouthAt(this.clip.track, this.clip.el.currentTime) : [0, 0];
+      else if (this.track) target = mouthAt(this.track, this.audioEl.currentTime - late);
     } else if (this.demoActive) {
       const now = performance.now();
       if (now >= this.demoEndTime) {
         this.demoActive = false;
         this._emitStatus("待機中");
       } else {
-        const t = (now - this.demoStartTime) / 1000;
-        // Natural Japanese syllable envelope (~4-6 syllables/sec)
-        const env =
-          0.5 +
-          0.35 * Math.sin(t * 14.5) +
-          0.25 * Math.sin(t * 9.2 + 1.1) +
-          0.18 * Math.cos(t * 21.0);
-        const pauseGate = Math.sin(t * 2.1) > -0.78 ? 1 : 0;
-        targetOpen = clamp(env * pauseGate, 0, 1);
-        targetRound = clamp(0.5 + 0.5 * Math.sin(t * 4.7 + 0.6), 0, 1);
-        this.volume = targetOpen * 0.2;
+        target = mouthAt(this.demoTrack, (now - this.demoStartTime) / 1000);
       }
-    } else {
-      this.volume = 0;
     }
-
-    // Smooth attack (fast open) / release (smooth close)
-    const rate = targetOpen > this.mouthOpen ? 18.0 : 12.0;
-    const alpha = 1 - Math.exp(-rate * Math.min(dt, 0.05));
-    this.mouthOpen += (targetOpen - this.mouthOpen) * alpha;
-    this.mouthRound += (targetRound - this.mouthRound) * (1 - Math.exp(-10.0 * Math.min(dt, 0.05)));
+    const [open, round] = target;
+    // The track is smooth already. This only softens stopping and switching.
+    const alpha = 1 - Math.exp(-45 * Math.min(dt, 0.05));
+    this.mouthOpen += (clamp((open * this.sensitivity) / 2.4, 0, 1) - this.mouthOpen) * alpha;
+    // Keep the last shape while the mouth closes.
+    if (open > 0.05) this.mouthRound += (round - this.mouthRound) * alpha;
+    this.volume = this.mouthOpen * 0.2;
 
     if (this.mouthOpen < 0.08) {
       this.vowelLabel = "閉";

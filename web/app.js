@@ -506,6 +506,7 @@ async function boot() {
     const {id,models,rig}=await chooseModel();
     modelId=id;
     document.getElementById('edit-face').href='/edit.html?model='+id;
+    document.getElementById('open-home').href='/home.html?model='+id;
     for(const model of models) modelSelect.add(new Option(model.name,model.id));
     modelSelect.value=id;
     await renderer.loadRig(rig);

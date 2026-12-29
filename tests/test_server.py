@@ -3,6 +3,7 @@
 import http.client
 import json
 import sys
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -15,10 +16,11 @@ import server
 
 
 class Upstream(BaseHTTPRequestHandler):
-    hits = []
+    hits, bodies = [], []
+    heard = '靴を\n買った。'
 
     def do_POST(self):
-        self.rfile.read(int(self.headers['Content-Length']))
+        self.bodies.append(self.rfile.read(int(self.headers['Content-Length'])))
         self.hits.append(self.path)
         if self.path == '/redirect':
             self.send_response(302)
@@ -26,11 +28,14 @@ class Upstream(BaseHTTPRequestHandler):
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
+        body = b'RIFF'
+        if self.path.endswith('transcriptions'):
+            body = json.dumps({'text': 'language Japanese<asr_text>' + self.heard}).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'audio/wav')
-        self.send_header('Content-Length', '4')
+        self.send_header('Content-Length', str(len(body)))
         self.end_headers()
-        self.wfile.write(b'RIFF')
+        self.wfile.write(body)
 
     do_GET = do_POST
 
@@ -47,14 +52,18 @@ def start(test, httpd):
 
 class ServerTest(unittest.TestCase):
     def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name).resolve()
         patch = mock.patch.object(server.StudioRequestHandler, 'log_message', lambda *a: None)
         patch.start()
         self.addCleanup(patch.stop)
         Upstream.hits.clear()
         self.upstream = f'http://127.0.0.1:{start(self, HTTPServer(("127.0.0.1", 0), Upstream))}'
-        self.port = start(self, server.ReusableTCPServer(
+        self.httpd = server.ReusableTCPServer(
             ('127.0.0.1', 0), server.StudioRequestHandler, ['studio.example'],
-            [self.upstream + '/v1/audio/speech', self.upstream + '/redirect']))
+            [self.upstream + '/v1/audio/speech', self.upstream + '/redirect'])
+        self.port = start(self, self.httpd)
 
     def ask(self, method, path, body=None, **headers):
         headers = {k.replace('_', '-'): v for k, v in headers.items()}
@@ -82,6 +91,19 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.ask(method, '/assets/../../../../../etc/hosts')[0], 403)
             self.assertEqual(self.ask(method, '/app.js')[0], 200)
 
+    def test_lines(self):
+        lines = self.tmp / 'lines'
+        (lines / 'someone/voice').mkdir(parents=True)
+        for name in ('lines.json', 'spec.json', '口調とペルソナ.md', 'voice/head_01.wav', 'voice/notes.txt'):
+            (lines / 'someone' / name).write_text('{}')
+        with mock.patch.object(server, 'LINES_DIR', lines):
+            self.assertEqual(json.loads(self.ask('GET', '/api/lines')[1])['models'], ['someone'])
+            for path in ('lines.json', 'voice/head_01.wav'):
+                self.assertEqual(self.ask('GET', '/lines/someone/' + path), (200, b'{}'))
+            for path in ('', 'zones.json', 'spec.json', '%E5%8F%A3%E8%AA%BF%E3%81%A8%E3%83%9A%E3%83%AB%E3%82%BD%E3%83%8A.md',
+                         'voice/', 'voice/notes.txt', '../../rig.json', '%2e%2e/rig.json', 'voice/../spec.json'):
+                self.assertNotEqual(self.ask('GET', '/lines/someone/' + path)[0], 200, path)
+
     def test_bad_requests(self):
         cases = [
             (403, {}, {'Origin': 'https://evil.example'}),
@@ -105,6 +127,33 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(tts('/v1/audio/speech', Origin='https://evil.example')[0], 403)
         self.assertEqual(tts('/redirect')[0], 502)
         self.assertEqual(Upstream.hits, ['/v1/audio/speech', '/redirect'])
+
+    def test_stt(self):
+        def stt(audio=b'RIFF\x00\xffsound', kind='audio/wav', **headers):
+            conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+            try:
+                conn.request('POST', '/api/stt', audio, {'Content-Type': kind, **headers})
+                res = conn.getresponse()
+                return res.status, json.loads(res.read())
+            finally:
+                conn.close()
+        self.assertEqual(stt()[0], 503)
+        self.assertFalse(json.loads(self.ask('GET', '/api/health')[1])['stt'])
+        self.httpd.stt_endpoint = self.upstream + '/v1/audio/transcriptions'
+        self.assertTrue(json.loads(self.ask('GET', '/api/health')[1])['stt'])
+        self.assertEqual(stt(), (200, {'ok': True, 'text': '靴を 買った。'}))
+        sent = Upstream.bodies[-1]
+        with mock.patch.object(Upstream, 'heard', '。'):
+            self.assertEqual(stt()[1]['text'], '')
+        for part in (b'name="language"\r\n\r\nja\r\n', b'filename="speech.wav"', b'\r\n\r\nRIFF\x00\xffsound\r\n--'):
+            self.assertIn(part, sent)
+        self.assertNotIn(b'name="model"', sent)
+        self.assertEqual(stt(Origin='https://evil.example')[0], 403)
+        self.assertEqual(stt(kind='text/plain')[0], 415)
+        self.assertEqual(stt(b'hello')[0], 400)
+        self.assertEqual(Upstream.hits, ['/v1/audio/transcriptions'] * 2)
+        self.httpd.stt_endpoint = self.upstream + '/redirect'
+        self.assertEqual(stt()[0], 502)
 
 
 if __name__ == '__main__':
