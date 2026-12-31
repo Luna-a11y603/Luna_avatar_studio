@@ -148,6 +148,9 @@ with sync_playwright() as api:
           const show=(off,pose)=>{
             applyProfile(r,profile(model,{off}));
             Object.assign(r.params,{mouthOpen:0,mouthRound:0,mouthSmile:0,happyL:0,happyR:0},pose);
+            // One mouth fades into the next, so look once the switch is over.
+            drawn=new Set();r.render(1/60);
+            for(let i=0;r.mouthMix<1&&i<60;i++) r.render(1/60);
             drawn=new Set();r.render(1/60);
             return ['mouth_closed','mouth_a','mouth_o','mouth_smile','eyes_sclera','eyes_happy'].filter(id=>drawn.has(id)).join();
           };
