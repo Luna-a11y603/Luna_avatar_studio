@@ -13,13 +13,20 @@ let ids=[],count=0;
 r._drawMesh=(l,...args)=>{if(l.cfg.id.startsWith('mouth_')&&args[0]>.003)ids.push(l.cfg.id);draw(l,...args)};
 const step=()=>{
  ids=[]; r.render(1/60);
- if(ids.length!==1||r.gl.getError())throw Error('frame '+count+' '+ids);
+ // While one mouth replaces another both are drawn; at any other time there is exactly one.
+ const fading=r.mouthMix<1;
+ if(ids.length<1||ids.length>(fading?2:1)||new Set(ids).size!==ids.length||r.gl.getError())throw Error('frame '+count+' '+ids);
  count++;
+};
+// Let the new mouth finish replacing the old one.
+const settle=()=>{
+ step();
+ for(let i=0;r.mouthMix<1;i++){if(i>60)throw Error('mouth never settles '+ids);step();}
 };
 for(const [o,v,s,expected] of [[0,0,0,'closed'],[.14,.3,0,'a'],[.52,.64,1,'o'],[1,0,1,'a'],[1,1,0,'o'],[0,0,1,'smile']]){
  Object.assign(r.params,{mouthOpen:o,mouthRound:v,mouthSmile:s});
  const want=r.uses('mouth_'+expected)?expected:expected==='o'&&r.uses('mouth_a')?'a':s>.5&&r.uses('mouth_smile')?'smile':'closed';
- step(); if(ids[0]!=='mouth_'+want)throw Error(want);
+ settle(); if(ids[0]!=='mouth_'+want)throw Error(want);
 }
 // Frame the face from its own eyes and mouth, whatever the size of the picture.
 const {eyeLeft:L,eyeRight:R,mouth:M}=r.rig.pivots,[imgW,imgH]=r.rig.canvasSize;
@@ -32,13 +39,13 @@ for(const [x,o,v,s] of [[-1,.75,0,0],[0,.35,1,1],[1,0,0,1],[0,0,0,0],[0,.15,.4,.
  r.params.blinkL = (x<0 || (!s && o===0)) ? 1 : 0;
  r.params.blinkR = (!s && o===0) ? 1 : 0;
  r.prevHeadX=x;r.prevHeadZ=x;r.prevHeadY=x/2;
- step();
+ settle();
  const img=new Image();img.src=canvas.toDataURL();document.querySelector('#results').append(img);
 }
 canvas.style.width='90px';canvas.style.height='135px';
 for(let i=0;i<180;i++){
  Object.assign(r.params,{mouthOpen:Math.max(0,Math.sin(i*.34)),mouthRound:.5+.5*Math.cos(i*.23),mouthSmile:i/180,headZ:Math.cos(i*.07)});step();
 }
-status.textContent='PASS • '+count+' frames • 1 mouth per frame • no WebGL errors';
+status.textContent='PASS • '+count+' frames • 1 mouth at rest, 2 at most while switching • no WebGL errors';
 }catch(e){status.textContent=String(e)}
 </script>

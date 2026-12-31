@@ -96,6 +96,41 @@ class Spring1D {
   }
 }
 
+// Where a mouth picture draws its lips, as fractions of the picture: [left, top, right, bottom].
+// Some pictures paint a patch of skin around the lips; colours close to the edge of the patch are skin.
+function inkBox(layer) {
+  if (layer.ink) return layer.ink;
+  const img = layer.source, w = img.width, h = img.height;
+  layer.ink = [0, 0, 1, 1];
+  try {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, w, h).data, solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[4 * (y * w + x) + 3] > 128;
+    let sr = 0, sg = 0, sb = 0, edge = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!solid(x, y) || (solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1))) continue;
+      const i = 4 * (y * w + x);
+      sr += d[i]; sg += d[i + 1]; sb += d[i + 2]; edge++;
+    }
+    const box = (test) => {
+      let x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (solid(x, y) && test(4 * (y * w + x))) {
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      return x1 < 0 ? null : [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h];
+    };
+    const all = box(() => true), [r, gr, b] = [sr / edge, sg / edge, sb / edge];
+    const ink = edge ? box((i) => Math.hypot(d[i] - r, d[i + 1] - gr, d[i + 2] - b) > 40) : null;
+    // A picture whose own outline is the lips gives a box almost as large as the whole; keep the whole then.
+    layer.ink = ink && all && (ink[2] - ink[0]) < 0.85 * (all[2] - all[0]) ? ink : all ?? layer.ink;
+  } catch {
+    // A picture the page may not read keeps its whole box.
+  }
+  return layer.ink;
+}
+
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -138,6 +173,9 @@ export class AvatarMeshRenderer {
     this.bgMode = "studio"; // studio | transparent | green | blue | checker
 
     // Live animation parameters (independent Left/Right eye states prevent double-eye overlap!)
+    this.mouthMeetOpen = 0.3; // until this openness a mouth keeps the width of the mouth at rest; 0 turns it off
+    this.mouthFadeSec = 0.07; // how long one mouth picture takes to replace another; 0 switches at once
+    this.mouthFitOn = true; // false keeps every mouth at the size it was drawn
     this.params = {
       headX: 0,       // -1..1 (yaw)
       headY: 0,       // -1..1 (pitch)
@@ -185,6 +223,7 @@ export class AvatarMeshRenderer {
   /** Show a rig whose pictures come from loadImage(file), wherever they are kept. */
   async setRig(rig, loadImage) {
     this.rig = rig;
+    this.fit = null;
 
     // Clean previous textures
     const gl = this.gl;
@@ -370,6 +409,8 @@ export class AvatarMeshRenderer {
       idxBuf,
       basePos,
       deformedPos,
+      cols,
+      rows,
       vertCount,
       indices,
       indexCount: indices.length,
@@ -452,6 +493,7 @@ export class AvatarMeshRenderer {
     } else {
       deformPortrait(this, layer);
       this.fluid?.apply(layer);
+      if (layer.cfg.id === "mouth_a" || layer.cfg.id === "mouth_o") this.meetRest(layer);
     }
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, layer.posBuf);
     this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, layer.deformedPos);
@@ -468,11 +510,77 @@ export class AvatarMeshRenderer {
     return this.uses('eyes_happy') ? (left ? this.params.happyL : this.params.happyR) : 0;
   }
 
+  // A barely open mouth takes the width and place of the mouth at rest, so that the two
+  // pictures line up where one replaces the other; it grows into its own shape as it opens.
+  meetRest(layer) {
+    const t = clamp((this.params.mouthOpen - 0.06) / 0.94, 0, 1);
+    const s = clamp(t / this.mouthMeetOpen, 0, 1), m = this.mouthMeetOpen > 0 ? 1 - s * s * (3 - 2 * s) : 0;
+    const rest = this.layers.get(this.pickMouth("rest", this.smiling));
+    if (m <= 0 || !rest) return;
+    deformPortrait(this, rest);
+    const a = (((this.rig.mouthAngle || 0) + (this.tune?.mouthTilt || 0)) * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a);
+    // Only the drawn lips count, not skin painted around them, so look where the mesh carries them.
+    const span = (mesh) => {
+      const [x0, y0, x1, y1] = inkBox(mesh), pos = mesh.deformedPos, cols = mesh.cols, rows = mesh.rows;
+      const at = (fx, fy) => {
+        const gx = Math.min(cols - 1e-6, fx * cols), gy = Math.min(rows - 1e-6, fy * rows);
+        const i = Math.floor(gx), j = Math.floor(gy), tx = gx - i, ty = gy - j, k = (r, q) => 2 * (r * (cols + 1) + q);
+        const mix = (o) => (pos[k(j, i) + o] * (1 - tx) + pos[k(j, i + 1) + o] * tx) * (1 - ty) + (pos[k(j + 1, i) + o] * (1 - tx) + pos[k(j + 1, i + 1) + o] * tx) * ty;
+        return [mix(0), mix(1)];
+      };
+      let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (const fx of [x0, (x0 + x1) / 2, x1]) for (const fy of [y0, (y0 + y1) / 2, y1]) {
+        const [x, y] = at(fx, fy), u = x * c + y * n, v = y * c - x * n;
+        u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+      }
+      return { u: (u0 + u1) / 2, v: (v0 + v1) / 2, w: Math.max(1, u1 - u0) };
+    };
+    const own = span(layer), goal = span(rest), out = layer.deformedPos;
+    const scale = 1 + m * (goal.w / own.w - 1), du = m * (goal.u - own.u), dv = m * (goal.v - own.v);
+    for (let i = 0; i < out.length; i += 2) {
+      const u = own.u + du + (out[i] * c + out[i + 1] * n - own.u) * scale, v = out[i + 1] * c - out[i] * n + dv;
+      out[i] = u * c - v * n;
+      out[i + 1] = u * n + v * c;
+    }
+  }
+
+  // A new mouth picture fades in over the one it replaces, so that a switch never jumps.
+  // Both stay fully drawn in the middle of the fade, so the face behind never shows through.
+  fadeMouth(pose, dt) {
+    if (pose !== this.mouthPose) {
+      const back = pose === this.mouthFrom && this.mouthMix < 1;
+      this.mouthMix = this.mouthPose === undefined ? 1 : back ? 1 - this.mouthMix : 0;
+      this.mouthFrom = this.mouthPose;
+      this.mouthPose = pose;
+    }
+    this.mouthMix = this.mouthFadeSec > 0 ? Math.min(1, this.mouthMix + (dt || 0) / this.mouthFadeSec) : 1;
+  }
+
+  mouthOpacity(id) {
+    const k = this.mouthMix ?? 1;
+    if (id === this.mouthPose) return Math.min(1, 2 * k);
+    if (id && id === this.mouthFrom && k < 1) return Math.min(1, 2 * (1 - k));
+    return 0;
+  }
+
   // "O" falls back to "A"; anything else falls back to the mouth at rest.
   pickMouth(pose, smiling) {
     const rest=smiling&&this.uses('mouth_smile')?'mouth_smile':'mouth_closed';
     const order={mouth_o:['mouth_o','mouth_a'],mouth_a:['mouth_a']}[pose]??[];
     return order.find(id=>this.uses(id))??rest;
+  }
+
+  // A mouth drawn wide for its face looks too big wide open or smiling, so such faces open less.
+  // The sliders' 100% is this fitted size. Mouths up to 0.18 of the eye gap keep their full size; from 0.29 they open 55% high and 85% wide,
+  // and a smile is kept within 0.32 of the eye gap.
+  mouthFit() {
+    if (this.fit) return this.fit;
+    const {eyeLeft:[lx,ly],eyeRight:[rx,ry]}=this.rig.pivots, gap=Math.hypot(rx-lx,ry-ly);
+    const wide=(id)=>{ const l=this.layers.get(id); if(!l) return 0; const k=inkBox(l); return (k[2]-k[0])*l.cfg.bbox[2]; };
+    const rest=wide('mouth_closed'), smile=wide('mouth_smile');
+    if(!rest||!gap||!this.mouthFitOn) return this.fit={width:1,height:1,smile:1,share:rest/gap||0};
+    const k=clamp((rest/gap-.18)/.11,0,1);
+    return this.fit={width:1-.15*k,height:1-.45*k,smile:smile?1-k*(1-Math.min(1,.32*gap/smile)):1,share:rest/gap};
   }
 
   adjustFace(id,x,y,baseX) {
@@ -481,8 +589,9 @@ export class AvatarMeshRenderer {
     const {mouth,eyeLeft,eyeRight}=this.rig.pivots;
     if(id.startsWith('mouth_')){
       if(id==='mouth_a'||id==='mouth_o'){
-        [x,y]=stretch(x,y,...mouth,t.width/100,t.height/100,this.rig.mouthAngle,t.mouthTilt);
-      }else if(id==='mouth_smile') [x,y]=stretch(x,y,...mouth,t.smileSize/100,t.smileSize/100,0,t.mouthTilt);
+        const f=this.mouthFit();
+        [x,y]=stretch(x,y,...mouth,f.width*t.width/100,f.height*t.height/100,this.rig.mouthAngle,t.mouthTilt);
+      }else if(id==='mouth_smile'){ const s=this.mouthFit().smile*t.smileSize/100; [x,y]=stretch(x,y,...mouth,s,s,0,t.mouthTilt); }
       x+=t.mouthX;y+=t.mouthY;
     }else if(id==='eyes_closed'||id==='eyes_happy'){
       const left=baseX<(eyeLeft[0]+eyeRight[0])/2;
@@ -638,17 +747,18 @@ export class AvatarMeshRenderer {
     this.smiling = p.mouthSmile >= (this.smiling ? 0.42 : 0.55);
     this.mouthWish = talking ? (round ? "mouth_o" : "mouth_a")
                             : (this.smiling ? "mouth_smile" : "mouth_closed");
-    this.mouthPose = this.pickMouth(this.mouthWish, this.smiling);
+    this.fadeMouth(this.pickMouth(this.mouthWish, this.smiling), dt);
 
     // Update all visible deformed meshes
     for (const layer of this.layerList) {
-      if (layer.cfg.visible && (!layer.cfg.id.startsWith("mouth_") || layer.cfg.id === this.mouthPose)) {
+      if (layer.cfg.visible && (!layer.cfg.id.startsWith("mouth_") || this.mouthOpacity(layer.cfg.id) > 0)) {
         this._deformLayer(layer);
       }
     }
 
     const eyeMaskLayer = this.layers.get("eye_mask");
 
+    let mouthDrawn = false;
     // Draw in z-order with per-eye clean rendering & stencil masking for irises!
     for (const layer of this.layerList) {
       const id = layer.cfg.id;
@@ -690,7 +800,14 @@ export class AvatarMeshRenderer {
         continue;
       }
       if (id.startsWith("mouth_")) {
-        if (id === this.mouthPose) this._drawMesh(layer, 1);
+        // The outgoing mouth goes under the incoming one, wherever the two sit in the stack.
+        if (!mouthDrawn) {
+          mouthDrawn = true;
+          for (const pose of [this.mouthFrom, this.mouthPose]) {
+            const op = this.mouthOpacity(pose), mouthLayer = this.layers.get(pose);
+            if (op > 0 && mouthLayer) this._drawMesh(mouthLayer, op);
+          }
+        }
         continue;
       }
       if (id === "blush_extra") {

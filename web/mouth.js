@@ -2,7 +2,7 @@
 // Works out how the mouth moves for a whole recording, or for a text without sound. No DOM here.
 // Knowing the whole recording lets the mouth close in every pause and open a little ahead of the sound.
 export const FPS=100;
-const clamp=v=>Math.max(0,Math.min(1,v)),SIZE=256,LEAD=.03;
+const clamp=v=>Math.max(0,Math.min(1,v)),SIZE=256,LEAD=.03,RISE=.1;
 const at=(sorted,p)=>sorted[Math.min(sorted.length-1,Math.floor(sorted.length*p))];
 const still={fps:FPS,open:new Float32Array(0),round:new Float32Array(0)};
 
@@ -21,6 +21,13 @@ function spectrum(re,im){
     const n=k*SIZE/len,a=i+k,b=a+len/2,x=re[b]*cos[n]+im[b]*sin[n],y=im[b]*cos[n]-re[b]*sin[n];
     re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y;
   }
+}
+// A mouth takes RISE seconds to open fully, so it starts opening that much earlier instead of
+// jumping open with the sound. Closing stays as quick as the sound.
+function rise(list){
+  const step=1/(RISE*FPS);
+  if(RISE>0) for(let f=list.length-2;f>=0;f--) list[f]=Math.max(list[f],list[f+1]-step);
+  return list;
 }
 // Average over a few frames on both sides, so that nothing arrives late.
 function blur(list,reach){
@@ -69,7 +76,7 @@ export function fromSound(samples,rate){
   const shape=blur(round,6),smooth=blur(open,2);
   // Smoothing must not leak into a pause.
   for(let f=0;f<count;f++) if(db[f]<=gate) smooth[f]=0;
-  return {fps:FPS,open:smooth,round:shape};
+  return {fps:FPS,open:rise(smooth),round:shape};
 }
 
 const vowels={a:[.95,.1],i:[.35,.15],u:[.35,.85],e:[.6,.2],o:[.7,.95]};
@@ -105,7 +112,7 @@ export function fromText(text,seconds){
     }
     from=to;
   }
-  return {fps:FPS,open:blur(open,2),round:blur(round,4)};
+  return {fps:FPS,open:rise(blur(open,2)),round:blur(round,4)};
 }
 
 // [open, round] at a time in seconds.
