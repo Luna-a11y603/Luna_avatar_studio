@@ -23,8 +23,14 @@ export function Skin() {
   const { scene, choice, choose } = useScene();
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [calling, setCalling] = useState(false);
+  const [gyroToggle, setGyroToggle] = useState<(() => Promise<boolean>) | null>(null);
+  const [gyroOn, setGyroOn] = useState(false);
   const close = useCallback(() => setPanel(null), []);
   const hangUp = useCallback(() => setCalling(false), []);
+  const onGyro = useCallback((fn: (() => Promise<boolean>) | null) => {
+    setGyroToggle(() => fn);
+    if (!fn) setGyroOn(false);
+  }, []);
 
   useEffect(() => {
     document.title = character.title;
@@ -35,12 +41,28 @@ export function Skin() {
     <div className={`mt live scene-${scene} ${panel ? "has-panel" : ""} ${calling ? "is-calling" : ""}`} lang={language}>
       <style>{CSS + LIVE_CSS}</style>
       <Room scene={scene} />
-      <Stage state={state} calling={calling} />
+      <Stage state={state} calling={calling} onGyro={onGyro} />
 
       {calling && <Call state={state} onEnd={hangUp} />}
       {!calling && <header className="topbar">
         <p className={`live-state is-${state.mood}`}>{text[state.mood]}</p>
         <nav>
+          {gyroToggle && (
+            <button
+              className="round glass"
+              aria-label="端末を振って揺らす"
+              aria-pressed={gyroOn}
+              onClick={() => {
+                // Must call synchronously in tap handler so iOS Safari accepts requestPermission().
+                void gyroToggle().then(setGyroOn);
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="8.5" y="4.5" width="7" height="15" rx="1.6" />
+                <path d="M5.2 8.5a5 5 0 0 0 0 7M18.8 8.5a5 5 0 0 1 0 7" />
+              </svg>
+            </button>
+          )}
           {PANELS.map((name) => (
             <button
               key={name}

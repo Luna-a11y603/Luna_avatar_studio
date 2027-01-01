@@ -25,11 +25,11 @@
 
 ## ホーム画面
 
-`/home.html?model=<id>` は `lines/<id>/lines.json` を読み、触った場所ごとに話す。セリフは `skills/character-tap-lines` で作り、`lines.json` をこの場所に置く。声は `lines/<id>/voice/` に置く（Git には入れない）。触れる場所は `/zones.html?model=<id>` で絵に合わせる。反応の決まりは `web/reactions.js` だけに書き、画面側に重ねて書かない。
+`/home.html?model=<id>` は `lines/<id>/lines.json` を読み、触った場所ごとに話す。セリフは `skills/character-tap-lines` で作り、`lines.json` をこの場所に置く。声は `lines/<id>/voice/` に置く（Git には入れない）。触れる場所は `/zones.html?model=<id>` で絵に合わせる（楕円配置に加え、拡大＋ブラシ塗り・消しゴム編集に対応）。反応の決まりは `web/reactions.js` だけに書き、画面側に重ねて書かない。背景ありシーンモデル（`scene` 指定）は縦長・横長の両方に対応しており、横長のみ縦持ちスマホで 90° 横画面へ自動切替され、縦長は縦画面のまま視差・パーティクル付きで動く（手順は [skills/avatar-builder/SKILL.md](skills/avatar-builder/SKILL.md)）。
 
 会話は `chat.py`（サーバー側）と `web/chat.js`、マイクは `web/ears.js` にある。会話には `lines/<id>/口調とペルソナ.md` が要る。LLM、声、文字起こしの接続先は利用者に確認し、外部のサービスを勝手に指定しない。`work/chat/` は利用者の会話なので、中身を読んだり消したりするのは頼まれたときだけにする。
 
-頭・手・肩・持ち物など絵にある場所を登録する。未成年、または未成年に見えるキャラには `chest` を入れない。揺れの範囲は `/shake.html?model=<id>` で塗り、共有するなら `web/shake/<id>.json` に置く。ファイルがなければ、触れる場所の `chest` の上に左右の楕円を置いて揺らす（`chestShake`）。鎖骨、肩、髪は塗らない。
+頭・手・肩・持ち物など絵にある場所を登録する。未成年、または未成年に見えるキャラには `chest` を入れない。揺れの範囲は `/shake.html?model=<id>` で拡大しながら塗り、共有するなら `web/shake/<id>.json` に置く。ファイルがなければ、触れる場所の `chest` の上に左右の楕円を置いて揺らす（`chestShake`）。鎖骨、肩、髪は塗らない。
 
 ## Muse のスペース
 
@@ -46,7 +46,7 @@
 
 ```sh
 .venv/bin/python -m unittest discover -s tests -p 'test_*.py'
-for t in fluid reactions mouth ears; do node tests/$t.mjs; done   # または deno run --allow-read
+for t in fluid reactions cheek mouth ears imozuru_motion; do node tests/$t.mjs; done   # または deno run --allow-read
 uv run --no-project --with playwright python tests/editor.py   # 起動中のサーバー（STUDIO_URL で変更可）と Chrome を使う
 uv run --no-project --with playwright python tests/home.py     # 同上
 uv run --no-project --with playwright --with pillow python tests/space.py   # Muse のスペース。bun を使う。サーバーは不要

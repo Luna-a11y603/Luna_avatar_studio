@@ -25,7 +25,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 MUSE_TALK = "https://github.com/nyosegawa/muse-talk"
 COMMIT = "9b0f4bfccf5fa21c5f17832189771434be33157a"
-WEB = ("mesh_renderer.js", "portrait.js", "tuning.js", "motion.js", "mouth.js", "bubble.js", "reactions.js", "shake.js", "fluid/mask.js")
+WEB = ("mesh_renderer.js", "scene.js", "portrait.js", "tuning.js", "motion.js", "mouth.js", "bubble.js", "reactions.js", "shake.js", "cheek.js", "gyro.js", "gestures.js", "fluid/mask.js", "vendor/openoppai/layers.js", "vendor/openoppai/LICENSE")
 ROOMS = {"day": "morning-room", "evening": "seaside-dusk", "night": "night-room"}
 
 # Small changes to muse-talk's own files. Each text must be found exactly once.
@@ -145,6 +145,21 @@ def webp(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
+def packed_images(rig: dict, folder: Path, parts: dict[str, Image.Image]) -> dict[str, str]:
+    """The pictures the page needs, by file name: every part, and the room of a scene model."""
+    packed = {name: webp(image) for name, image in parts.items()}
+    background = (rig.get("scene") or {}).get("background")
+    if background is not None:
+        if not isinstance(background, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(webp|png)", background) or ".." in background:
+            raise ValueError(f"Unsafe scene background filename: {background!r}")
+        bg_path = (folder / background).resolve()
+        if not bg_path.is_relative_to(folder.resolve()):
+            raise ValueError(f"Scene background escapes parts folder: {background!r}")
+        with Image.open(bg_path) as image:
+            packed[background] = webp(image)
+    return {name: base64.b64encode(data).decode() for name, data in packed.items()}
+
+
 def faces(rig: dict, off: list[str], parts: dict[str, Image.Image], out: Path) -> None:
     """Still faces for the history, the widget and phones that cannot draw her."""
     layers = {layer["id"]: layer for layer in rig["layers"] if layer.get("visible", True)}
@@ -236,7 +251,7 @@ def make(key: str, out: Path, muse_talk: Path) -> None:
     (out / "NOTICE").write_text(
         f"template/ is made from muse-talk ({MUSE_TALK}, commit {COMMIT}), Apache License 2.0 (LICENSE-muse-talk).\n"
         "Changed by Luna Avatar Studio: " + ", ".join(PATCHES) + "; client/src/skin/ (Skin, Stage, Call, Composer, scene, live-style, assets).\n"
-        "Added: client/src/avatar/, client/src/core/lines.ts. Removed: the ears for other languages (Moonshine).\n", encoding="utf-8")
+        "Added: client/src/avatar/, client/src/core/lines.ts. client/src/avatar/vendor/openoppai/layers.js is from the OpenOPPAI demo (https://openoppai.com/), MIT License, Copyright (c) 2026 NyxYujin (its LICENSE beside it). Removed: the ears for other languages (Moonshine).\n", encoding="utf-8")
 
     # Only for other languages than Japanese, and too new for the TypeScript of Muse's spaces.
     for name in ("ears.moonshine.worker.ts", "moonshine.ts", "moonshine-files.ts", "cutter.ts"):
@@ -253,7 +268,7 @@ def make(key: str, out: Path, muse_talk: Path) -> None:
     shutil.copytree(ROOT / "space" / "avatar", client / "avatar")
     for name in WEB:
         target = client / "avatar" / name
-        target.parent.mkdir(exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / "web" / name, target)
 
     # --- The character ---
@@ -268,7 +283,7 @@ def make(key: str, out: Path, muse_talk: Path) -> None:
         "frame": {"scale": 100, "x": 0, "y": 0}, "zones": zones,
         "lines": lines and {**{k: lines[k] for k in ("name", "time_ranges", "rules") if k in lines},
                             "lines": [{k: x[k] for k in keep if k in x} for x in lines["lines"]]},
-        "images": {name: base64.b64encode(webp(image)).decode() for name, image in parts.items()},
+        "images": packed_images(rig, folder / "parts", parts),
     }
     (client / "avatar" / "model.json").write_text(json.dumps(model, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     shutil.rmtree(client / "character" / "faces")

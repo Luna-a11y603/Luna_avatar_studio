@@ -1,14 +1,39 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>触れる場所 | Luna</title><link rel="stylesheet" href="/edit.css"><link rel="stylesheet" href="/zones.css"></head><body>
-<header><strong>触れる場所</strong><select id="model" aria-label="アバター"><option value="default">ルームウェア</option></select><a id="home" href="/home.html">ホームへ戻る</a><button id="undo" disabled>元に戻す</button><button id="save" disabled>このモデルに保存</button></header>
-<main><article><div id="stage"><canvas id="live"></canvas><svg id="shapes" role="application" aria-label="触れる範囲。楕円をドラッグして動かします"></svg></div>
+<header><strong>触れる場所</strong><select id="model" aria-label="アバター"></select><a id="home" href="/home.html">ホームへ戻る</a><button id="undo" disabled>元に戻す</button><button id="redo" disabled>やり直す</button><button id="save" disabled>このモデルに保存</button></header>
+<main><article>
+<div class="stage-bar">
+  <div class="seg" id="tools" role="group" aria-label="道具">
+    <button data-tool="ellipse" aria-pressed="true">楕円</button>
+    <button data-tool="add" aria-pressed="false">塗る</button>
+    <button data-tool="sub" aria-pressed="false">消す</button>
+    <button data-tool="pan" aria-pressed="false">移動</button>
+  </div>
+  <div class="seg" role="group" aria-label="拡大率">
+    <button id="zoom-out" title="縮小" aria-label="縮小">−</button>
+    <button id="zoom-reset" class="zoom-val" title="100%に戻す">100%</button>
+    <button id="zoom-in" title="拡大" aria-label="拡大">＋</button>
+  </div>
+</div>
+<div id="stage">
+  <div id="viewport">
+    <canvas id="live"></canvas>
+    <canvas id="paint" class="no-hit" role="application" aria-label="触れる範囲のブラシ塗り"></canvas>
+    <svg id="shapes" role="application" aria-label="触れる範囲。楕円をドラッグして動かします"></svg>
+  </div>
+  <div id="brush-cursor" hidden></div>
+</div>
 <p id="status" role="status">読み込み中…</p></article><aside>
 <section><h2>場所</h2><div class="row" id="parts"></div>
 <p>重なった所は、左上の場所から順に選ばれます。小さい場所を先にしてください。どこにも当たらない体の部分は「その他」です。</p>
 <div class="row"><button id="up">順番を前へ</button><button id="down">順番を後ろへ</button></div>
 <div class="row"><select id="new-part" aria-label="追加する場所"></select><button id="add-part">場所を追加</button></div></section>
-<section><h2 id="picked">範囲</h2><div id="sliders"></div>
-<div class="row"><button id="add-shape">範囲を足す</button><button id="remove-shape">この範囲を消す</button></div></section>
+<section id="brush-section"><h2>ブラシ</h2>
+<label>ブラシの太さ<output id="brushVal"></output><input type="range" id="brush" min="1" max="14" step="0.5" value="4"></label>
+<p>ホイールや2本指ピンチで拡大して、細かい場所をブラシで塗れます。楕円の上から「消す」で削ることもできます（Space＋ドラッグで画面移動）。</p>
+<div class="row"><button id="clear-strokes">この場所の塗りを消す</button><button id="remove-part">この場所を消す</button></div></section>
+<section id="ellipse-section"><h2 id="picked">範囲</h2><div id="sliders"></div>
+<div class="row"><button id="add-shape">楕円を足す</button><button id="remove-shape">この楕円を消す</button></div></section>
 <section><h2>設定ファイル</h2><div class="row"><button id="download">書き出す</button><button id="import">読み込む</button><input id="file" type="file" accept=".json" hidden><button id="reset">はじめに戻す</button></div>
 <p id="where"></p></section></aside></main>
 <script type="module" src="/zones.js"></script></body></html>

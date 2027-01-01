@@ -81,7 +81,8 @@ python3 P/tools/speak-lines.py --config <space>/server/src/character.json --line
 | セリフを 1 本だけ作り直す | `P/tools/lines.json` のその行の `seed` か `speech` を変えて、`speak-lines.py --only <id>` |
 | セリフの字幕を変える | `client/src/avatar/model.json` の `lines` の `text`。ビルドし直す |
 | 大きさ、位置 | `client/src/avatar/model.json` の `frame`（どれも %）。ビルドし直す |
-| 背景 | `client/src/skin/assets/` の `day.webp`、`evening.webp`、`night.webp`（縦長、200 KB 前後） |
+| 背景（通常モデル） | `client/src/skin/assets/` の `day.webp`、`evening.webp`、`night.webp`（縦長、200 KB 前後） |
+| 背景（シーンモデル） | `rig.json` に `scene` があるモデルは `make_space.py` が専用の `bg.webp` と `scene.js` を自動同梱し、時間帯背景の代わりに視差・パーティクル付きで描画する。縦長シーン（`2:3` / `9:16`）はスマホ縦画面のスペースにそのまま収まり、横長シーンは `scene.focus` 中心に左右がトリミングされる |
 | 時刻のずれ | `character.json` の `timeZone` |
 | 新しい版にする | 新しい `P/template/` を重ねる。`server/src/character.json` は上書きせず、`skin/` を変えていたら変更を移す |
 

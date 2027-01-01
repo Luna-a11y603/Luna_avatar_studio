@@ -10,7 +10,7 @@ export const LIVE_CSS = `
 .live-state.is-waiting::before { background: var(--accent); animation: blink 1.2s ease-in-out infinite; }
 .live-state.is-speaking::before { background: #6ea8ff; }
 .live-stage { position: absolute; inset: 0; }
-.live-stage canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.live-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .live-still { display: block; width: min(70vw, 340px); margin: 18vh auto 0; border-radius: 50%; }
 .live-plain { width: fit-content; max-width: 86%; margin: 20px auto; padding: 12px 18px; border-radius: 18px; background: var(--bubble); color: var(--on-bubble); }
 .live-bubble { position: absolute; z-index: 1; left: 50%; bottom: calc(118px + env(safe-area-inset-bottom)); width: max-content; min-width: 170px; max-width: min(88vw, 440px); padding: 26px 30px 24px; pointer-events: none; opacity: 0; visibility: hidden; transform: translate(-50%, 8px); transition: opacity 0.2s, transform 0.2s, visibility 0.2s; }
