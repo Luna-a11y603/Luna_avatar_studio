@@ -57,6 +57,7 @@ with sync_playwright() as api:
     assert page.locator('#bubble.shown').count() == 1
     shot('home-greet')
     tap(850, 430)
+    assert page.locator('.tap-heart').count() >= 3
     page.wait_for_timeout(600)
     assert len(page.evaluate('starts')) == 1
     assert page.evaluate('document.body.dataset.line').startswith('greet')

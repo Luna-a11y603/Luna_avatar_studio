@@ -27,7 +27,7 @@ export class ShakeDetector {
   }
 }
 
-const pettable=new Set(['head','hair','ear','hat','ribbon','halo']);
+const pettable=new Set(['head','hair','ear','hat','ribbon','halo','accessory']);
 
 // One pointer owns the gesture until release or cancellation. Distances are
 // CSS pixels, while picture is passed through in the caller's coordinate space.

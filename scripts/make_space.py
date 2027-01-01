@@ -25,7 +25,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 MUSE_TALK = "https://github.com/nyosegawa/muse-talk"
 COMMIT = "9b0f4bfccf5fa21c5f17832189771434be33157a"
-WEB = ("mesh_renderer.js", "scene.js", "portrait.js", "tuning.js", "motion.js", "mouth.js", "bubble.js", "reactions.js", "shake.js", "cheek.js", "gyro.js", "gestures.js", "fluid/mask.js", "vendor/openoppai/layers.js", "vendor/openoppai/LICENSE")
+WEB = ("mesh_renderer.js", "scene.js", "portrait.js", "tuning.js", "motion.js", "mouth.js", "bubble.js", "hearts.js", "reactions.js", "shake.js", "cheek.js", "gyro.js", "gestures.js", "fluid/mask.js", "vendor/openoppai/layers.js", "vendor/openoppai/LICENSE")
 ROOMS = {"day": "morning-room", "evening": "seaside-dusk", "night": "night-room"}
 
 # Small changes to muse-talk's own files. Each text must be found exactly once.

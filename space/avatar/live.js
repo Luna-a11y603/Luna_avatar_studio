@@ -5,6 +5,7 @@ import {AvatarMeshRenderer} from './mesh_renderer.js';
 import {applyProfile,profile} from './tuning.js';
 import {Motion} from './motion.js';
 import {Bubble} from './bubble.js';
+import {createHearts} from './hearts.js';
 import {Reactions,readZones,partAt,wording} from './reactions.js';
 import {Shake,readShake,chestShake} from './shake.js';
 import {Cheek} from './cheek.js';
@@ -60,6 +61,12 @@ export async function createLive(canvas,bubbleElement,host,signal){
   renderer.setSceneCalm?.(motion.calm);
   applyProfile(renderer,profile(model.id,model.profile));
   const size=renderer.rig.canvasSize,bubble=new Bubble(bubbleElement);
+  const hearts=createHearts(canvas.parentElement,{calm:motion.calm});
+  let lastPetHeart=0,lastTouchPos=[50,45];
+  const touchPct=e=>{
+    const box=canvas.getBoundingClientRect();
+    return [(e.clientX-box.left)/Math.max(1,box.width)*100,(e.clientY-box.top)/Math.max(1,box.height)*100];
+  };
   // Recordings are made with the name the character uses in replies, so that name counts as the recorded one.
   const lines=model.lines&&{...model.lines,name:{...model.lines.name,default_display:host.userName}};
   const reactions=lines?new Reactions(lines):null,zones=model.zones?readZones(model.zones,size):[];
@@ -88,7 +95,7 @@ export async function createLive(canvas,bubbleElement,host,signal){
     if(!input){shakeDetector.reset();return;}
     if(host.mood()!=='idle'||host.calling()) return;
     const kind=shakeDetector.feed(input,performance.now());
-    if(kind&&!speakEvent('shake',8000)){motion.shaken(kind);reactions?.touch();}
+    if(kind){hearts.spawn(50,42,5,true);if(!speakEvent('shake',8000)){motion.shaken(kind);reactions?.touch();}}
   });
   let opening=null,dragOrigin=null,bgPointer=null;
   const look=(e,ms)=>{
@@ -115,14 +122,17 @@ export async function createLive(canvas,bubbleElement,host,signal){
     look(e,1800);
     canvas.dataset.shook=renderer.fluid?.touch(...at)??'';
     const part=canvas.dataset.part=partAt(zones,...at);
+    const [px,py]=touchPct(e);
     // She is thinking about an answer: feel the touch, but do not talk over it.
-    if(host.mood()==='waiting') return;
+    if(host.mood()==='waiting'){hearts.spawn(px,py,part==='chest'?5:3,false);return;}
     // In a call a touch interrupts her. A line of her own would keep the microphone shut.
-    if(host.calling()){if(host.mood()==='speaking') host.stop();else if(!woke) motion.express(part==='any'?'happy':'shy',2200);return;}
-    if(!reactions){if(!woke) motion.express(part==='any'?'happy':'shy',2200);return;}
+    if(host.calling()){hearts.spawn(px,py,part==='chest'?5:3,false);if(host.mood()==='speaking') host.stop();else if(!woke) motion.express(part==='any'?'happy':'shy',2200);return;}
+    if(!reactions){hearts.spawn(px,py,part==='chest'?5:3,false);if(!woke) motion.express(part==='any'?'happy':'shy',2200);return;}
     const line=opening??(woke?reactions.event('wake',{cooldownMs:10000}):null)??reactions.tap(part);
     if(opening) reactions.touch();
     opening=null;
+    const big=line?.part==='combo';
+    hearts.spawn(px,py,big?7:part==='chest'?5:3,big);
     if(!line) return;
     canvas.dataset.line=line.id;
     host.say(worded(line));
@@ -131,14 +141,18 @@ export async function createLive(canvas,bubbleElement,host,signal){
   };
   const capture=()=>{if(gesture.pointer) try{canvas.setPointerCapture(gesture.pointer.id);}catch{}};
   const gesture=new TouchGesture({
-    onPet({dx}){capture();motion.pet(dx);canvas.dataset.gesture='pet';reactions?.touch();},
-    onPetEnd({bounce,total}){canvas.dataset.gesture='';if(bounce&&total>=50) speakEvent('pet',7000);},
+    onPet({dx}){
+      capture();motion.pet(dx);canvas.dataset.gesture='pet';reactions?.touch();
+      const now=performance.now();
+      if(now-lastPetHeart>420){lastPetHeart=now;hearts.spawn(lastTouchPos[0],lastTouchPos[1],2,false);}
+    },
+    onPetEnd({bounce,total}){canvas.dataset.gesture='';if(bounce&&total>=50){hearts.spawn(lastTouchPos[0],lastTouchPos[1],6,true);speakEvent('pet',7000);}},
     onCheekStart(at){capture();if(at&&renderer.cheek?.start(...at)){motion.cheek();canvas.dataset.gesture='cheek';reactions?.touch();}},
     onCheekMove(at){if(at&&renderer.cheek?.dragging){renderer.cheek.move(...at);motion.cheek();}},
-    onCheekEnd({bounce,total}){renderer.cheek?.end({bounce});canvas.dataset.gesture='';if(bounce&&total>=35) speakEvent('cheek_pull',7000);},
+    onCheekEnd({bounce,total}){renderer.cheek?.end({bounce});canvas.dataset.gesture='';if(bounce&&total>=35){hearts.spawn(lastTouchPos[0],lastTouchPos[1],5,false);speakEvent('cheek_pull',7000);}},
     onPressStart(at){capture();motion.wake({startled:true});if(at) canvas.dataset.shook=renderer.fluid?.pressStart(...at)??'';canvas.dataset.gesture='press';reactions?.touch();},
     onPressMove(at){if(at) renderer.fluid?.pressMove(...at);},
-    onPressEnd({bounce}){renderer.fluid?.pressEnd({bounce});canvas.dataset.gesture='';},
+    onPressEnd({bounce}){renderer.fluid?.pressEnd({bounce});canvas.dataset.gesture='';if(bounce) hearts.spawn(lastTouchPos[0],lastTouchPos[1],4,false);},
   });
   on(canvas,'pointerdown',e=>{
     host.unlock();
@@ -159,10 +173,12 @@ export async function createLive(canvas,bubbleElement,host,signal){
     const part=zones.length?partAt(zones,...at):(at[1]<renderer.rig.pivots.head[1]+renderer.rig.canvasSize[1]*.15?'head':'any');
     const side=renderer.fluid?.stateful?renderer.fluid.sideAt(...at):null;
     const cheekable=Boolean(renderer.cheek?.contains(...at));
+    lastTouchPos=touchPct(e);
     gesture.down({id:e.pointerId,x:e.clientX,y:e.clientY,now:performance.now(),picture:at,part,side,cheekable});
   });
   on(canvas,'pointermove',e=>{
     if(gesture.mode){
+      lastTouchPos=touchPct(e);
       gesture.move({id:e.pointerId,x:e.clientX,y:e.clientY,now:performance.now(),picture:dragPoint(e)});
       if(gesture.mode==='pet'||gesture.mode==='cheek'||gesture.pointer?.pettable||gesture.pointer?.cheekable) return;
     }
@@ -210,7 +226,7 @@ export async function createLive(canvas,bubbleElement,host,signal){
   };
   frame=requestAnimationFrame(tick);
   // Do not pass {signal} to the abort listener itself, or the DOM removes it before firing abort.
-  signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);clearInterval(idle);gyro.disable();bubble.hide();},{once:true});
+  signal.addEventListener('abort',()=>{cancelAnimationFrame(frame);clearInterval(idle);gyro.disable();bubble.hide();hearts.destroy();},{once:true});
 
   let before={};
   return {

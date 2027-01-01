@@ -34,4 +34,18 @@ export const LIVE_CSS = `
 .mt .call-end { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 50%; background: #d63d42; color: #fff; pointer-events: auto; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4); }
 .mt .call-end svg { width: 30px; height: 30px; }
 @media (min-width: 960px) { .live.has-panel .live-bubble { right: 430px; } }
+.tap-hearts { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.tap-heart { position: absolute; display: block; pointer-events: none; filter: drop-shadow(0 2px 8px rgba(245, 184, 208, 0.8)); animation: tap-heart-float 1.4s ease-out forwards; will-change: transform, opacity; }
+.tap-heart svg { display: block; width: 100%; height: 100%; }
+@keyframes tap-heart-float {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--drift, 0px)), -190%) scale(1.15) rotate(var(--rot, 8deg)); }
+}
+@keyframes tap-heart-calm {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+  25% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate(-50%, -80%) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .tap-heart { animation-name: tap-heart-calm; } }
 `;

@@ -12,6 +12,7 @@ import {ShakeDetector,TouchGesture} from './gestures.js';
 import {SCENES,sceneAt,backgroundForScene} from './atmosphere.js';
 import {Chat} from './chat.js';
 import {Ears} from './ears.js';
+import {createHearts} from './hearts.js';
 import * as backgrounds from './backgrounds.js';
 
 const $=id=>document.getElementById(id);
@@ -26,7 +27,8 @@ const previewDoze=queryParams.has('doze')?Number(queryParams.get('doze')):NaN;
 const canvas=$('live'),renderer=new AvatarMeshRenderer(canvas),lip=new LipSyncEngine(),bubble=new Bubble($('bubble'));
 const motion=new Motion(renderer,lip,Number.isFinite(previewDoze)&&previewDoze>=0
   ?{dozeAfterMs:previewDoze*1000,dozeRampMs:Math.min(12000,Math.max(1500,previewDoze*600))}:undefined),dialog=$('settings');
-let gyroState='off';
+const hearts=createHearts($('stage'),{calm:motion.calm});
+let gyroState='off',lastPetHeart=0,lastTouchPos=[50,45];
 const shakeDetector=new ShakeDetector();
 const gyro=new Gyro(input=>{
   renderer.fluid?.drive(input);
@@ -35,6 +37,7 @@ const gyro=new Gyro(input=>{
   if(document.hidden||dialog.open||$('log').open||document.body.dataset.chat||ears.busy||$('message').value||motion.speaking) return;
   const kind=shakeDetector.feed(input,performance.now());
   if(kind){
+    hearts.spawn(50,42,5,true);
     const line=reactions?.event('shake',{cooldownMs:8000});
     if(line){opening=null;document.body.dataset.line=line.id;say(line);}
     else{motion.shaken(kind);reactions?.touch();}
@@ -243,14 +246,27 @@ function speakEvent(name,cooldownMs=7000){
   return true;
 }
 const gesture=new TouchGesture({
-  onPet({dx}){capture();motion.pet(dx);document.body.dataset.gesture='pet';reactions?.touch();},
-  onPetEnd({bounce,total}){document.body.dataset.gesture='';if(bounce&&total>=50) speakEvent('pet',7000);},
+  onPet({dx}){
+    capture();motion.pet(dx);document.body.dataset.gesture='pet';reactions?.touch();
+    const now=performance.now();
+    if(now-lastPetHeart>420){lastPetHeart=now;hearts.spawn(lastTouchPos[0],lastTouchPos[1],2,false);}
+  },
+  onPetEnd({bounce,total}){
+    document.body.dataset.gesture='';
+    if(bounce&&total>=50){hearts.spawn(lastTouchPos[0],lastTouchPos[1],6,true);speakEvent('pet',7000);}
+  },
   onCheekStart(at){capture();if(at&&renderer.cheek?.start(...at)){motion.cheek();document.body.dataset.gesture='cheek';reactions?.touch();}},
   onCheekMove(at){if(at&&renderer.cheek?.dragging){renderer.cheek.move(...at);motion.cheek();}},
-  onCheekEnd({bounce,total}){renderer.cheek?.end({bounce});document.body.dataset.gesture='';if(bounce&&total>=35) speakEvent('cheek_pull',7000);},
+  onCheekEnd({bounce,total}){
+    renderer.cheek?.end({bounce});document.body.dataset.gesture='';
+    if(bounce&&total>=35){hearts.spawn(lastTouchPos[0],lastTouchPos[1],5,false);speakEvent('cheek_pull',7000);}
+  },
   onPressStart(at){capture();motion.wake({startled:true});if(at) document.body.dataset.shook=renderer.fluid?.pressStart(...at)??'';document.body.dataset.gesture='press';reactions?.touch();},
   onPressMove(at){if(at) renderer.fluid?.pressMove(...at);},
-  onPressEnd({bounce}){renderer.fluid?.pressEnd({bounce});document.body.dataset.gesture='';},
+  onPressEnd({bounce}){
+    renderer.fluid?.pressEnd({bounce});document.body.dataset.gesture='';
+    if(bounce) hearts.spawn(lastTouchPos[0],lastTouchPos[1],4,false);
+  },
 });
 canvas.addEventListener('pointerdown',e=>{
   if(!e.isPrimary||e.button!==0) return;
@@ -270,12 +286,14 @@ canvas.addEventListener('pointerdown',e=>{
   const part=zones.length?partAt(zones,...at):(at[1]<renderer.rig.pivots.head[1]+renderer.rig.canvasSize[1]*.15?'head':'any');
   const side=renderer.fluid?.stateful?renderer.fluid.sideAt(...at):null;
   const cheekable=Boolean(renderer.cheek?.contains(...at));
-  const [gx,gy]=stagePoint(e.clientX,e.clientY);
+  const [gx,gy,sw,sh]=stagePoint(e.clientX,e.clientY);
+  lastTouchPos=[gx/Math.max(1,sw)*100,gy/Math.max(1,sh)*100];
   gesture.down({id:e.pointerId,x:gx,y:gy,now:performance.now(),picture:at,part,side,cheekable});
 });
 canvas.addEventListener('pointermove',e=>{
   if(gesture.mode){
-    const [gx,gy]=stagePoint(e.clientX,e.clientY);
+    const [gx,gy,sw,sh]=stagePoint(e.clientX,e.clientY);
+    lastTouchPos=[gx/Math.max(1,sw)*100,gy/Math.max(1,sh)*100];
     gesture.move({id:e.pointerId,x:gx,y:gy,now:performance.now(),picture:dragPoint(e)});
     if(gesture.mode==='pet'||gesture.mode==='cheek'||gesture.pointer?.pettable||gesture.pointer?.cheekable) return;
   }
@@ -308,13 +326,17 @@ canvas.addEventListener('click',e=>{
   const part=partAt(zones,...at);
   document.body.dataset.part=part;
   motion.nudge(at[0]/renderer.rig.canvasSize[0]*2-1);
+  const [hx,hy,hsw,hsh]=stagePoint(e.clientX,e.clientY);
+  const px=hx/Math.max(1,hsw)*100,py=hy/Math.max(1,hsh)*100;
   // Do not talk over an answer.
-  if(document.body.dataset.chat||ears.busy){if(!woke) motion.express(tapFace(part),1800);return;}
-  if(!reactions){if(!woke) motion.express(tapFace(part),2200);return;}
+  if(document.body.dataset.chat||ears.busy){hearts.spawn(px,py,part==='chest'?5:3,false);if(!woke) motion.express(tapFace(part),1800);return;}
+  if(!reactions){hearts.spawn(px,py,part==='chest'?5:3,false);if(!woke) motion.express(tapFace(part),2200);return;}
   const greeting=opening;opening=null;
   const line=greeting??(woke?reactions.event('wake',{cooldownMs:10000}):null)??reactions.tap(part);
   if(greeting) reactions.touch();
   document.body.dataset.line=line?.id??'';
+  const big=line?.part==='combo';
+  hearts.spawn(px,py,big?7:part==='chest'?5:3,big);
   if(line) say(line); else if(!woke) motion.express(tapFace(part),2200);
 });
 setInterval(()=>{
