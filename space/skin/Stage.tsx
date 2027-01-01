@@ -10,9 +10,18 @@ import { preloadLines } from "../core/lines";
 import { talk, type TalkState } from "../core/talk";
 
 type Line = { text: string; emotion: string; voice: string | null };
-type Live = { greet(): void; follow(state: TalkState): void };
+type Live = {
+  greet(): void;
+  follow(state: TalkState): void;
+  toggleGyro?(): Promise<boolean>;
+  gyroNeedsTap?: boolean;
+};
 
-export function Stage({ state, calling }: { state: TalkState; calling: boolean }) {
+export function Stage({ state, calling, onGyro }: {
+  state: TalkState;
+  calling: boolean;
+  onGyro?: (toggle: (() => Promise<boolean>) | null) => void;
+}) {
   const inCall = useRef(calling);
   inCall.current = calling;
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -43,7 +52,10 @@ export function Stage({ state, calling }: { state: TalkState; calling: boolean }
     element.addEventListener("webglcontextlost", () => setRound((n) => n + 1), { signal: stop.signal });
     (createLive(element, words, host, stop.signal) as Promise<Live | null>).then((made) => {
       // The page may have been drawn anew meanwhile; the later one counts.
-      if (!stop.signal.aborted) setLive(made);
+      if (!stop.signal.aborted) {
+        setLive(made);
+        onGyro?.(made?.gyroNeedsTap && made.toggleGyro ? () => made.toggleGyro!() : null);
+      }
     }, (error: unknown) => {
       if (stop.signal.aborted) return;
       console.error(error);
@@ -53,6 +65,7 @@ export function Stage({ state, calling }: { state: TalkState; calling: boolean }
       stop.abort();
       words.replaceChildren();
       setLive(null);
+      onGyro?.(null);
     };
   }, [round]);
 

@@ -1,15 +1,15 @@
 // Luna Avatar Studio (c) 2026 Luna-a11y603 | PolyForm Noncommercial 1.0.0 | https://github.com/Luna-a11y603/Luna_avatar_studio
 import {AvatarMeshRenderer} from './mesh_renderer.js';
-import {Shake,sides,emptyShake,readShake,loadShake,sharedShake,shakeKey,chestShake,FALLOFF} from './shake.js';
+import {Shake,sides,emptyShake,readShake,loadShake,sharedShake,shakeKey,chestShake,FALLOFF,chosenModel,modelKey,presets} from './shake.js';
 import {readZones,zonesKey} from './reactions.js';
 import {renderMaskRegion} from './fluid/mask.js';
 import {loadProfile,applyProfile} from './tuning.js';
+import {attachZoomView} from './zoom-view.js';
 const $=id=>document.getElementById(id),colors={left:'#ff8fb8',right:'#7fd4e8'};
-// The first avatar in the list when the address names none.
 let id=new URLSearchParams(location.search).get('model'),query='';
-const r=new AvatarMeshRenderer($('live')),view=$('paint'),pen=document.createElement('canvas'),history=[];
+const r=new AvatarMeshRenderer($('live')),view=$('paint'),pen=document.createElement('canvas'),cursorEl=$('brush-cursor'),history=[];
 const note=s=>$('status').textContent=s,json=()=>JSON.stringify(config);
-let size,config,first,saved,shake,zones=[],side='left',tool='add',stroke=null,pointer=null,sliding=false,moved=null;
+let size,config,first,saved,shake,zones=[],side='left',tool='add',stroke=null,pointer=null,sliding=false,moved=null,zoomView=null;
 
 function paint(){
   const ctx=view.getContext('2d'),w=view.width,h=view.height;
@@ -20,28 +20,50 @@ function show(){
   paint();
   for(const b of document.querySelectorAll('[data-side]')) b.setAttribute('aria-pressed',b.dataset.side===side);
   for(const b of document.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed',b.dataset.tool===tool);
+  $('stage').classList.toggle('pan-mode',tool==='pan');
+  if(tool!=='add'&&tool!=='subtract') cursorEl.hidden=true;
   $('amount').value=config.amount;$('amountVal').value=config.amount+' %';$('brushVal').value=$('brush').value+' %';
   $('falloff').value=config.falloff;$('falloffVal').value=config.falloff.toFixed(1);
   $('undo').disabled=!history.length;$('save').disabled=json()===saved;
+  for(const b of document.querySelectorAll('[data-model]')) b.setAttribute('aria-pressed',b.dataset.model===shake.model);
+  for(const b of document.querySelectorAll('[data-preset]')){b.setAttribute('aria-pressed',b.dataset.preset===shake.preset);b.disabled=!shake.stateful;}
   $('clear').disabled=!config[side].operations.length;$('try').disabled=$('try-both').disabled=!shake.painted;
 }
 function remember(){history.push(structuredClone(config));if(history.length>40) history.shift();}
 function change(fn){remember();fn();shake.set(config);show();note(json()===saved?'保存済みの設定です':'未保存の変更があります');}
 function point(e){
-  const b=view.getBoundingClientRect(),f=v=>Math.round(v*1e4)/1e4;
+  const b=$('viewport').getBoundingClientRect(),f=v=>Math.round(v*1e4)/1e4;
   return {x:f((e.clientX-b.left)/b.width),y:f((e.clientY-b.top)/b.height)};
 }
+function updateBrushCursor(e){
+  if((tool!=='add'&&tool!=='subtract')||zoomView?.busy||e.pointerType==='touch'){cursorEl.hidden=true;return;}
+  const stRect=$('stage').getBoundingClientRect(),vpRect=$('viewport').getBoundingClientRect();
+  const d=Math.min(vpRect.width,vpRect.height)*(+$('brush').value/100)*2;
+  cursorEl.style.left=(e.clientX-stRect.left)+'px';
+  cursorEl.style.top=(e.clientY-stRect.top)+'px';
+  cursorEl.style.width=d+'px';cursorEl.style.height=d+'px';
+  cursorEl.classList.toggle('erase',tool==='subtract');
+  cursorEl.hidden=false;
+}
+function cancelStroke(){
+  if(pointer===null) return;
+  if(history.length) config=history.pop();
+  pointer=stroke=moved=null;
+  shake.set(config);show();
+}
 view.onpointerdown=e=>{
-  if(pointer!==null||e.button!==0) return;
+  if(pointer!==null||e.button!==0||zoomView?.busy) return;
   stop();remember();
-  pointer=e.pointerId;view.setPointerCapture(pointer);
+  pointer=e.pointerId;if(e.pointerType!=='touch') try{view.setPointerCapture(pointer);}catch{}
   // Moving shifts everything painted on this side with the finger.
   if(tool==='move'){moved={from:point(e),start:structuredClone(config[side].operations)};return;}
   stroke={kind:'stroke',operation:tool,radius:$('brush').value/100,points:[point(e)]};
   config[side].operations.push(stroke);
   paint();
+  updateBrushCursor(e);
 };
 view.onpointermove=e=>{
+  updateBrushCursor(e);
   if(pointer!==e.pointerId) return;
   if(moved){
     const p=point(e),dx=p.x-moved.from.x,dy=p.y-moved.from.y,f=v=>Math.round(v*1e4)/1e4;
@@ -52,10 +74,15 @@ view.onpointermove=e=>{
   if(Math.hypot(p.x-q.x,p.y-q.y)<.006) return;
   stroke.points.push(p);paint();
 };
-view.onlostpointercapture=e=>{
+const finishPaint=e=>{
   if(pointer!==e.pointerId) return;
+  if(e.type==='pointercancel'){cancelStroke();return;}
   pointer=stroke=moved=null;shake.set(config);show();note('未保存の変更があります');
 };
+view.onpointerup=finishPaint;
+view.onpointercancel=finishPaint;
+view.onlostpointercapture=finishPaint;
+$('stage').addEventListener('pointerleave',()=>{cursorEl.hidden=true;});
 let last=0,running=false;
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
@@ -63,11 +90,11 @@ function frame(now){
   if(shake.active) requestAnimationFrame(frame);
   else{running=false;view.classList.remove('off');}
 }
-function stop(){shake.hits=[];view.classList.remove('off');}
+function stop(){shake.hits=[];shake.model=shake.model;view.classList.remove('off');}
 function sway(both){
   const own=shake.maps[sides.indexOf(side)].radius?side:sides.find(s=>s!==side);
   shake.hit(own);
-  if(both) shake.hits.push({...shake.hits.at(-1),side:sides.find(s=>s!==own)});
+  if(both) shake.push({...shake.hits.at(-1),side:sides.find(s=>s!==own)});
   view.classList.add('off');
   if(!running){running=true;last=performance.now();requestAnimationFrame(frame);}
 }
@@ -94,6 +121,7 @@ function layout(){
   Object.assign(r.params,{physicsScale:0,breathScale:0});
   view.width=W;view.height=H;
   if(!running) r.render(1/60);
+  zoomView?.reclamp();
   show();
 }
 async function boot(){
@@ -110,9 +138,26 @@ async function boot(){
   try{zones=await loadZones();}catch{zones=[];}
   try{first=await sharedShake(id,{zones,size});}catch{first=emptyShake(id);failed=true;}
   try{config=await loadShake(id,{zones,size});}catch{config=structuredClone(first);failed=true;}
-  saved=json();shake=r.fluid=new Shake(size,config);
+  saved=json();shake=r.fluid=new Shake(size,config,{model:chosenModel()});
+  zoomView=attachZoomView($('stage'),$('viewport'),{
+    zoomInBtn:$('zoom-in'),zoomOutBtn:$('zoom-out'),zoomResetBtn:$('zoom-reset'),
+    isPanTool:()=>tool==='pan',
+    onCancelDraw:cancelStroke,
+  });
   for(const b of document.querySelectorAll('[data-side]')) b.onclick=()=>{side=b.dataset.side;show();};
   for(const b of document.querySelectorAll('[data-tool]')) b.onclick=()=>{tool=b.dataset.tool;show();};
+  // Comparing the two models changes only this browser, not the saved shake.
+  for(const b of document.querySelectorAll('[data-model]')) b.onclick=()=>{
+    stop();shake.model=b.dataset.model;
+    try{localStorage.setItem(modelKey,shake.model);}catch{/* Only this page then. */}
+    show();note(shake.stateful?'三層モデルで揺らします':'以前の揺れ方で揺らします（比較用）');
+  };
+  const names={balanced:'バランス',soft:'軟組織',firm:'しっかり',heavy:'重め',jelly:'ゼリー'};
+  for(const name of presets){
+    const b=document.createElement('button');b.dataset.preset=name;b.textContent=names[name]??name;
+    b.onclick=()=>{stop();change(()=>config.preset=name);};
+    $('presets').append(b);
+  }
   $('brush').oninput=show;
   $('amount').oninput=()=>{if(!sliding){remember();sliding=true;}config.amount=+$('amount').value;show();note('未保存の変更があります');};
   $('amount').onchange=()=>sliding=false;

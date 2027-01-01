@@ -57,6 +57,7 @@ with sync_playwright() as api:
     assert page.locator('#bubble.shown').count() == 1
     shot('home-greet')
     tap(850, 430)
+    assert page.locator('.tap-heart').count() >= 3
     page.wait_for_timeout(600)
     assert len(page.evaluate('starts')) == 1
     assert page.evaluate('document.body.dataset.line').startswith('greet')
@@ -159,6 +160,34 @@ with sync_playwright() as api:
     page.once('dialog', lambda d: d.accept())
     ready('/home.html')
     assert tap(850, 1300) == 'cheek' and tap(850, 430) == 'any'
+
+    # Zoom + brush paint mode in /zones.html: zoom in, brush-paint a new part, undo/redo, save, and tap it on /home.html.
+    ready('/zones.html?model=pink-hoodie')
+    page.locator('#zoom-in').click()
+    assert page.locator('#zoom-reset').inner_text() == '150%'
+    page.locator('#tools [data-tool="add"]').click()
+    page.locator('#new-part').select_option('sleeve'); page.locator('#add-part').click()
+    while not page.locator('#up').is_disabled():
+        page.locator('#up').click()
+    page.locator('#stage').scroll_into_view_if_needed()
+    vp = page.locator('#viewport').bounding_box()
+    def vp_at(x, y):
+        return vp['x'] + x / 1536 * vp['width'], vp['y'] + y / 2304 * vp['height']
+    page.mouse.move(*vp_at(760, 1080)); page.mouse.down()
+    page.mouse.move(*vp_at(820, 1120), steps=6); page.mouse.up()
+    page.locator('#undo').click()
+    assert page.locator('#clear-strokes').is_disabled()
+    page.locator('#redo').click()
+    assert not page.locator('#clear-strokes').is_disabled()
+    page.locator('#zoom-reset').click()
+    assert page.locator('#zoom-reset').inner_text() == '100%'
+    page.locator('#save').click()
+    saved_brush = json.loads(page.evaluate("localStorage['luna.zones.v1.pink-hoodie']"))
+    sleeve = next(z for z in saved_brush['zones'] if z['part'] == 'sleeve')
+    assert sleeve['shapes'] == [] and len(sleeve['strokes']) == 1, sleeve
+    ready('/home.html?model=pink-hoodie')
+    assert tap(790, 1100) == 'sleeve'
+    page.evaluate("localStorage.removeItem('luna.zones.v1.pink-hoodie')")
 
     # Shake: paint, try, save, undo; characters marked for it are left out.
     ready('/shake.html?model=pink-hoodie')

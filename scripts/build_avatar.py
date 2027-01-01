@@ -27,11 +27,28 @@ def read(path):
 def save(path, obj):
     path.write_text(json.dumps(obj, indent=2, ensure_ascii=False)+"\n")
 
+def scene_background(spec, folder):
+    """The checked room picture of a scene model and the file name it gets."""
+    scene=spec['scene']
+    name=scene.get('background') if isinstance(scene,dict) else None
+    if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(webp|png)',name) or '..' in name:
+        raise ValueError(f'scene.background は .webp か .png のファイル名だけで指定してください: {name!r}')
+    path=next((p for p in (folder/name,folder/'bg.png',folder/'bg.webp') if p.is_file()),None)
+    if path is None:
+        raise ValueError(f'背景画像がありません: {folder/name}（bg.png か bg.webp でも可）')
+    if not path.resolve().is_relative_to(folder.resolve()):
+        raise ValueError(f'背景画像が原画フォルダの外を指しています: {name!r}')
+    with Image.open(path) as image:
+        if list(image.size)!=list(spec['size']):
+            raise ValueError(f'背景画像 {path.name} の大きさ {list(image.size)} が size {list(spec["size"])} と違います')
+        return name,image.convert('RGB')
+
 def build(spec, source, out):
     original = np.array(Image.open(source).convert('RGBA'))
     h,w = original.shape[:2]
     if [w,h] != spec['size'] or original[:,:,3].min() == 255:
         raise ValueError('Check source dimensions and transparency')
+    background=scene_background(spec,source.parent) if spec.get('scene') is not None else None
     origin = np.array(spec['origin'])
     def absolute(xy):
         return (origin+xy).tolist()
@@ -134,6 +151,26 @@ def build(spec, source, out):
             # Closed lashes land below the middle of the eye. Above it, the edit already shows bare lid and hair.
             (cx,cy),slope=absolute(feature['center']),feature['slope']
             k=np.clip((cy+slope*(xx-cx)-yy)/4,0,1)[:,None]
+            if spec.get('blinkDrop') is not None:
+                # Keep bangs/eyebrows/side-hair untouched, dropping only unshifted red/dark lash strokes inside the eye span.
+                ux,uy=1.0,float(slope)
+                norm=float(np.hypot(ux,uy))
+                ux,uy=ux/norm,uy/norm
+                nx,ny=-uy,ux
+                ap=np.array(feature['aperture'],dtype=np.float32)+origin
+                pu=(ap[:,0]-cx)*ux+(ap[:,1]-cy)*uy
+                pn=(ap[:,0]-cx)*nx+(ap[:,1]-cy)*ny
+                u_mid,u_half=0.5*float(pu.min()+pu.max()),0.5*float(pu.max()-pu.min())
+                n_top,eye_h=float(pn.min()),max(1.0,float(pn.max()-pn.min()))
+                du=(xx-cx)*ux+(yy-cy)*uy
+                dn=(xx-cx)*nx+(yy-cy)*ny
+                lid_rgb=lids[yy,xx,:3].astype(np.float32)
+                lum=0.299*lid_rgb[:,0]+0.587*lid_rgb[:,1]+0.114*lid_rgb[:,2]
+                in_lid=(np.abs(du-u_mid)<=u_half*1.28)&(dn>=(n_top-eye_h*0.10))
+                is_lash=np.zeros((h,w),np.uint8)
+                is_lash[yy,xx]=(in_lid&((lid_rgb[:,0]-lid_rgb[:,1]>38)&(lum<195))).astype(np.uint8)
+                is_lash=cv.dilate(is_lash,cv.getStructuringElement(cv.MORPH_ELLIPSE,(7,7)))
+                k=np.where(is_lash[yy,xx,None]>0,0.0,k)
             body[yy,xx,:3]=np.rint(lids[yy,xx,:3]*k+body[yy,xx,:3]*(1-k))
             continue
         if 'edge' in feature:
@@ -311,9 +348,15 @@ def build(spec, source, out):
     def custom(key):
         kind,path=found[key]
         group='eyes' if key in materials.EYES else 'mouth'
+        target_drop=spec.get({'eyes_closed':'blinkDrop','eyes_happy':'happyDrop'}.get(key,''))
         if kind=='face':
             box=materials.saved_box(source.parent,spec)
-            if group=='eyes' and moving[0] is not None:
+            if group=='eyes' and target_drop is not None:
+                # Extract clean lash strokes over the bare-skin eyelid bed, then rigidly place them at target_drop
+                # so bangs above the eye stay completely untouched and lashes never stretch.
+                im,score=materials.from_face(path,box,original,body_rgb,regions['eyes'],ignore,False)
+                im=materials.shift_eye_drop(im,spec,float(target_drop))
+            elif group=='eyes' and moving[0] is not None:
                 # Cover the skin bed as well as whatever this expression changed.
                 masks=[np.maximum(a,b) for a,b in zip(moving,materials.moving(path,box,original,near,ignore))]
                 im,score=materials.patch(path,box,original,masks,regions['eyes'],ignore)
@@ -342,7 +385,15 @@ def build(spec, source, out):
         layer('eyes_half',custom('eyes_half'))
     for key in ['eyes_closed','eyes_happy']:
         if key in found:
-            layer(key,custom(key))
+            im=custom(key)
+            if key=='eyes_closed':
+                drops=materials.eye_drop(im,spec)
+                if any(d is not None for d in drops):
+                    fmt=lambda d:f'{d:.0%}' if d is not None else '-'
+                    high=any(d is not None and d<materials.BLINK_DROP[0] for d in drops)
+                    print(f'  eyes_closed: 閉じ目の高さ（上から）左 {fmt(drops[0])} / 右 {fmt(drops[1])}'
+                          +('（目安の 67〜100% より高めです。開いた目の中線付近だとまばたきが不自然に見えやすい）' if high else ''))
+            layer(key,im)
             continue
         layer(key,simple_eyes(key))
     original_pose=mouth.get('originalPose','mouth_closed')
@@ -363,6 +414,11 @@ def build(spec, source, out):
             print(f'  {key}: 口の幅は通常の {ratio:.1f} 倍'+(f'（目安の {limit} 倍を超えています。切り替わりが急に見えたら作り直すか、調整画面で外してください）' if ratio>limit else ''))
     if found:
         rig['materials']={key:found[key][0] for key in materials.KEYS if key in found}
+    if background:
+        name,picture=background
+        if (parts/name).exists(): raise ValueError(f'scene.background の名前がパーツと重なります: {name}')
+        picture.save(parts/name,**({'format':'WEBP','quality':88,'method':6} if name.endswith('.webp') else {'format':'PNG'}))
+        rig['scene']=spec['scene']
     rig['layers'].sort(key=lambda l:l['z'])
     save(out/'rig.json',rig)
     return rig

@@ -1,11 +1,36 @@
 /* Luna Avatar Studio (c) 2026 Luna-a11y603 | PolyForm Noncommercial 1.0.0 | https://github.com/Luna-a11y603/Luna_avatar_studio */
-#stage{position:relative;margin:0 auto 12px;border-radius:14px;overflow:hidden;background:radial-gradient(#394154,#1b1f2c)}
-#stage canvas{height:100%;margin:0;background:none;border-radius:0}
+.stage-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;max-width:720px;margin:0 auto 10px}
+.stage-bar .seg{display:inline-flex;gap:4px;background:#1f2332;border:1px solid #353b52;border-radius:10px;padding:3px}
+.stage-bar .seg button{min-height:36px;padding:5px 11px;border:0;border-radius:7px;background:transparent;font-size:13px}
+.stage-bar .seg button[aria-pressed=true]{background:#6655a8;color:#fff}
+.stage-bar .seg button:disabled{opacity:.4}
+.stage-bar .zoom-val{min-width:54px;font-variant-numeric:tabular-nums;text-align:center}
+#stage{position:relative;margin:0 auto 12px;border-radius:14px;overflow:hidden;background:radial-gradient(#394154,#1b1f2c);touch-action:none;user-select:none;-webkit-user-select:none}
+#viewport{position:absolute;inset:0;width:100%;height:100%;transform-origin:0 0;will-change:transform}
+#viewport canvas{position:absolute;inset:0;width:100%;height:100%;margin:0;background:none;border-radius:0}
 #shapes{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
-#shapes ellipse{fill-opacity:.16;stroke-width:2;vector-effect:non-scaling-stroke}#shapes ellipse.on{fill-opacity:.36;stroke-width:3}
+#shapes.bg-only{pointer-events:none;opacity:.45}
+#shapes ellipse{fill-opacity:.14;stroke-width:2;vector-effect:non-scaling-stroke}#shapes ellipse.on{fill-opacity:.32;stroke-width:3}
 #shapes text{fill:#fff;stroke:#10121a;paint-order:stroke;text-anchor:middle;dominant-baseline:middle;font-weight:700;pointer-events:none}
 #shapes circle{stroke:#fff;vector-effect:non-scaling-stroke;stroke-width:2;cursor:nwse-resize}
 #parts button{display:flex;align-items:center;gap:7px}#parts i{width:11px;height:11px;border-radius:50%}
 header,button,select{touch-action:manipulation}button,select{min-height:42px}
-#paint{position:absolute;inset:0;width:100%;height:100%;opacity:.5;touch-action:none;cursor:crosshair}#paint.off{opacity:0}
+#paint{position:absolute;inset:0;width:100%;height:100%;opacity:.55;touch-action:none;cursor:crosshair}#paint.off{opacity:0}#paint.no-hit{pointer-events:none}
+#stage.space-pan,#stage.pan-mode,#stage.space-pan #paint,#stage.pan-mode #paint,#stage.space-pan #shapes,#stage.pan-mode #shapes{cursor:grab!important}
+#stage.panning,#stage.panning #paint,#stage.panning #shapes{cursor:grabbing!important}
+#brush-cursor{position:absolute;left:0;top:0;border:2px solid #fff;box-shadow:0 0 0 1px #10121acc,inset 0 0 0 1px #10121a99;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);z-index:5}
+#brush-cursor.erase{border-style:dashed}
 .row button i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px}
+.row button[aria-pressed=true]{background:#5a4d86;border-color:#9e8de0}
+.muted{opacity:.75;font-size:12px}
+@media(max-width:830px){
+  header{padding:8px 3%;gap:5px}
+  header strong{width:auto;font-size:15px}
+  header button,header select,header a{min-height:36px;padding:5px 9px;font-size:13px}
+  main{margin:8px auto}
+  .stage-bar{margin-bottom:6px;gap:5px}
+  .stage-bar .seg button{min-height:34px;padding:4px 8px;font-size:12px}
+  #stage{margin-bottom:6px}
+  #status{margin:4px 0;font-size:12px;min-height:18px}
+  section{padding:10px 12px;margin-bottom:8px}
+}

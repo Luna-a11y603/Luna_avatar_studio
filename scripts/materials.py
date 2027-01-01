@@ -15,6 +15,9 @@ MOUTHS = ('mouth_closed', 'mouth_a', 'mouth_o', 'mouth_smile')
 KEYS = EYES + MOUTHS
 # Width compared with the mouth in the original: what to aim for, and where the change starts to look abrupt.
 MOUTH_SIZE = {'mouth_a': (1.1, 1.25), 'mouth_o': (.7, .9), 'mouth_smile': (1.2, 1.55)}
+# Closed-eye lash height down from the top of the open aperture (0 = top lid, 1 = lower lid):
+# practical rigging/animation targets sit around 0.67–1.0 (blinkH = 0–33% from bottom).
+BLINK_DROP = (0.67, 1.05)
 
 
 def face_box(spec):
@@ -50,6 +53,78 @@ def mouth_ratio(drawn, spec):
     (lx, ly), (rx, ry) = [e['center'] for e in spec['eyes']]
     along = (xs * (rx - lx) + ys * (ry - ly)) / np.hypot(rx - lx, ry - ly)
     return float(np.ptp(along) + 1) / spec['mouth']['width']
+
+
+def eye_drop(layer, spec):
+    """Where each eye's closed lash sits vertically along the eye's downward normal (0 = aperture top, 1 = bottom)."""
+    h, w = layer.shape[:2]
+    ox, oy = spec['origin']
+    split = ox + (spec['eyes'][0]['center'][0] + spec['eyes'][1]['center'][0]) / 2
+    alpha = layer[:, :, 3] > 120
+    rgb = layer[:, :, :3].astype(np.float32)
+    lum = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+    # Dark lashes or saturated eyeliner strokes inside the drawn eye patch.
+    ink = alpha & ((lum < 135) | ((rgb[:, :, 0] - rgb[:, :, 1] > 45) & (lum < 180)))
+    yy, xx = np.indices((h, w), dtype=np.float32)
+    out = []
+    for i, e in enumerate(spec['eyes']):
+        ap = np.array(e['aperture'], dtype=np.float32) + [ox, oy]
+        cx, cy = np.array(e['center'], dtype=np.float32) + [ox, oy]
+        ux, uy = 1.0, float(e['slope'])
+        norm = float(np.hypot(ux, uy))
+        ux, uy = ux / norm, uy / norm
+        nx, ny = -uy, ux
+        pu = (ap[:, 0] - cx) * ux + (ap[:, 1] - cy) * uy
+        pn = (ap[:, 0] - cx) * nx + (ap[:, 1] - cy) * ny
+        u_mid, u_half = 0.5 * (pu.min() + pu.max()), 0.5 * (pu.max() - pu.min())
+        n_top, n_bot = float(pn.min()), float(pn.max())
+        eye_h = max(1.0, n_bot - n_top)
+        du = (xx - cx) * ux + (yy - cy) * uy
+        dn = (xx - cx) * nx + (yy - cy) * ny
+        side = (xx < split) if i == 0 else (xx >= split)
+        roi = side & ink & (np.abs(du - u_mid) < u_half * 1.1) & (dn > n_top - eye_h * 0.35) & (dn < n_bot + eye_h * 0.45)
+        out.append(float((np.median(dn[roi]) - n_top) / eye_h) if roi.any() else None)
+    return out
+
+
+def shift_eye_drop(layer, spec, target_drop):
+    """Rigidly shift each eye's transparent lash sprite along its downward normal to target_drop (0 = top, 1 = bottom)."""
+    drops = eye_drop(layer, spec)
+    h, w = layer.shape[:2]
+    ox, oy = spec['origin']
+    split = int(round(ox + (spec['eyes'][0]['center'][0] + spec['eyes'][1]['center'][0]) / 2))
+    yy, xx = np.indices((h, w), dtype=np.float32)
+    out = np.zeros_like(layer)
+    for i, (e, cur) in enumerate(zip(spec['eyes'], drops)):
+        x0, x1 = (0, split) if i == 0 else (split, w)
+        piece = layer[:, x0:x1].copy()
+        if cur is None:
+            out[:, x0:x1] = piece
+            continue
+        ap = np.array(e['aperture'], dtype=np.float32) + [ox, oy]
+        cx, cy = np.array(e['center'], dtype=np.float32) + [ox, oy]
+        ux, uy = 1.0, float(e['slope'])
+        norm = float(np.hypot(ux, uy))
+        ux, uy = ux / norm, uy / norm
+        nx, ny = -uy, ux
+        pu = (ap[:, 0] - cx) * ux + (ap[:, 1] - cy) * uy
+        pn = (ap[:, 0] - cx) * nx + (ap[:, 1] - cy) * ny
+        u_mid, u_half = 0.5 * (pu.min() + pu.max()), 0.5 * (pu.max() - pu.min())
+        n_top, n_bot = float(pn.min()), float(pn.max())
+        eye_h = max(1.0, n_bot - n_top)
+        # Trim stray hair/bangs specks outside the eye's own lash window before translating.
+        du = (xx[:, x0:x1] - cx) * ux + (yy[:, x0:x1] - cy) * uy
+        dn = (xx[:, x0:x1] - cx) * nx + (yy[:, x0:x1] - cy) * ny
+        keep = (np.abs(du - u_mid) <= u_half * 1.42) & (dn >= n_top - eye_h * 0.45) & (dn <= n_bot + eye_h * 0.65)
+        piece[~keep] = 0
+        if abs(target_drop - cur) < 0.01:
+            out[:, x0:x1] = piece
+            continue
+        shift = (target_drop - cur) * eye_h
+        mat = np.array([[1.0, 0.0, shift * nx], [0.0, 1.0, shift * ny]], dtype=np.float32)
+        out[:, x0:x1] = cv.warpAffine(piece, mat, (x1 - x0, h), flags=cv.INTER_CUBIC,
+                                      borderMode=cv.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+    return out
 
 
 def _edges(rgb, size):

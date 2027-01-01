@@ -2,7 +2,9 @@
 // Works out how the mouth moves for a whole recording, or for a text without sound. No DOM here.
 // Knowing the whole recording lets the mouth close in every pause and open a little ahead of the sound.
 export const FPS=100;
-const clamp=v=>Math.max(0,Math.min(1,v)),SIZE=256,LEAD=.03,RISE=.1;
+// Mouth leads sound slightly while keeping brief inter-syllable closures intact;
+// lip rounding ("o"/"u") anticipates even earlier (JALI 2016 / ITU-R BT.1359).
+const clamp=v=>Math.max(0,Math.min(1,v)),SIZE=256,LEAD=.03,RISE=.1,ROUND_LEAD=4;
 const at=(sorted,p)=>sorted[Math.min(sorted.length-1,Math.floor(sorted.length*p))];
 const still={fps:FPS,open:new Float32Array(0),round:new Float32Array(0)};
 
@@ -73,13 +75,16 @@ export function fromSound(samples,rate){
     for(let k=-9;k<=9;k++) near=Math.max(near,db[f+k]??-99);
     open[f]=clamp((db[f]-gate)/(loud-gate))**1.3*(1-.75*clamp((near-db[f]-2)/10))*(.55+.45*jaw[f]);
   }
-  const shape=blur(round,6),smooth=blur(open,2);
+  // Lip rounding (protrusion for "o"/"u") anticipates slightly earlier than jaw opening (JALI).
+  const roundLead=new Float32Array(count);
+  for(let f=0;f<count;f++) roundLead[f]=round[Math.min(count-1,f+ROUND_LEAD)];
+  const shape=blur(roundLead,8),smooth=blur(open,2);
   // Smoothing must not leak into a pause.
   for(let f=0;f<count;f++) if(db[f]<=gate) smooth[f]=0;
   return {fps:FPS,open:rise(smooth),round:shape};
 }
 
-const vowels={a:[.95,.1],i:[.35,.15],u:[.35,.85],e:[.6,.2],o:[.7,.95]};
+const vowels={a:[.95,.08],i:[.32,.05],u:[.34,.88],e:[.62,.18],o:[.72,.95]};
 const rows={
   a:'あかさたなはまやらわがざだばぱぁゃゎ',i:'いきしちにひみりぎじぢびぴぃ',u:'うくすつぬふむゆるぐずづぶぷぅゅゔ',
   e:'えけせてねへめれげぜでべぺぇ',o:'おこそとのほもよろをごぞどぼぽぉょ'
@@ -112,7 +117,9 @@ export function fromText(text,seconds){
     }
     from=to;
   }
-  return {fps:FPS,open:rise(blur(open,2)),round:blur(round,4)};
+  const roundLead=new Float32Array(count);
+  for(let f=0;f<count;f++) roundLead[f]=round[Math.min(count-1,f+ROUND_LEAD)];
+  return {fps:FPS,open:rise(blur(open,2)),round:blur(roundLead,6)};
 }
 
 // [open, round] at a time in seconds.

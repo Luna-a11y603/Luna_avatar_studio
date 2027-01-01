@@ -1,8 +1,9 @@
 // Luna Avatar Studio (c) 2026 Luna-a11y603 | PolyForm Noncommercial 1.0.0 | https://github.com/Luna-a11y603/Luna_avatar_studio
+import {computeSceneFrame, SceneController} from "./scene.js";
 import {deformPortrait} from "./portrait.js";
-import {stretch} from "./tuning.js";
+import {stretch,closeLid,moveBlush} from "./tuning.js";
 /**
- * WebGL2 mesh renderer for a single-picture avatar
+ * WebGL2 2D Subdivided-Mesh Live2D-style Avatar Renderer
  * Supports:
  *  - Per-layer subdivided triangle meshes (smooth hair bending, breathing warp, pseudo-3D head turn)
  *  - Stencil-clipped iris tracking inside eye_mask
@@ -58,6 +59,27 @@ void main() {
   outColor = c * u_opacity;
 }
 `;
+
+const PARTICLE_VERT_SRC = `#version 300 es
+layout(location=0) in vec4 mote;
+uniform vec2 viewport, center;
+uniform float scale;
+out float opacity;
+void main() {
+  gl_Position = vec4((mote.xy - center) * scale * vec2(2., -2.) / viewport, 0., 1.);
+  gl_PointSize = max(1., mote.z * scale);
+  opacity = mote.w;
+}`;
+const PARTICLE_FRAG_SRC = `#version 300 es
+precision highp float;
+in float opacity;
+uniform vec3 color;
+out vec4 pixel;
+void main() {
+  float r = length(gl_PointCoord - 0.5) * 2.;
+  float a = opacity * (1. - smoothstep(0., 1., r));
+  pixel = vec4(color * a, a);
+}`;
 
 function compileShader(gl, type, src) {
   const s = gl.createShader(type);
@@ -135,6 +157,15 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function smoothstep(edge0, edge1, x) {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
 export class AvatarMeshRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -162,7 +193,27 @@ export class AvatarMeshRenderer {
     this.uAlphaCutoff = gl.getUniformLocation(this.program, "u_alphaCutoff");
     this.uXClip = gl.getUniformLocation(this.program, "u_xClip");
 
+    this.sceneBg = null;
+    this.sceneController = null;
+    this.sceneCalm = false;
+    this.sceneFrame = null;
+    if (gl.drawArrays && gl.uniform3f && gl.createVertexArray && gl.createBuffer && gl.vertexAttribPointer) {
+      const program = createProgram(gl, PARTICLE_VERT_SRC, PARTICLE_FRAG_SRC);
+      const uniform = name => gl.getUniformLocation(program, name);
+      this.particles = {
+        program, vao: gl.createVertexArray(), buffer: gl.createBuffer(),
+        viewport: uniform("viewport"), center: uniform("center"), scale: uniform("scale"), color: uniform("color"),
+      };
+      gl.bindVertexArray(this.particles.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.particles.buffer);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    }
+
     this.rig = null;
+    this.cheek = null;
     this.layers = new Map();
     this.layerList = [];
 
@@ -170,6 +221,7 @@ export class AvatarMeshRenderer {
     this.zoom = 1.0;
     this.panX = 0;
     this.panY = 0;
+    this.rotated = 0; // 0 or 90 (CSS clockwise-rotated landscape stage on portrait phones)
     this.bgMode = "studio"; // studio | transparent | green | blue | checker
 
     // Live animation parameters (independent Left/Right eye states prevent double-eye overlap!)
@@ -198,7 +250,7 @@ export class AvatarMeshRenderer {
       breathScale: 1.0,
     };
 
-    // Springs for hair & body secondary motion
+    // Springs for hair & body secondary motion (stage 1 = root/mid, hairTips = stage 2 trailing tips).
     this.springs = {
       frontHairX: new Spring1D(130, 12),
       sideHairL: new Spring1D(95, 9),
@@ -206,14 +258,29 @@ export class AvatarMeshRenderer {
       backHairL: new Spring1D(65, 7.5),
       backHairR: new Spring1D(65, 7.5),
       chestBounce: new Spring1D(120, 10),
+      eyeWiggleX: new Spring1D(260, 15),
+      eyeWiggleY: new Spring1D(260, 15),
+    };
+    this.hairTips = {
+      frontHairX: new Spring1D(145, 12.5),
+      sideHairL: new Spring1D(88, 8.2),
+      sideHairR: new Spring1D(88, 8.2),
+      backHairL: new Spring1D(52, 5.8),
+      backHairR: new Spring1D(52, 5.8),
     };
     this.prevHeadX = 0;
     this.prevHeadY = 0;
     this.prevHeadZ = 0;
+    this.prevEyeX = 0;
+    this.prevEyeY = 0;
+    this.prevBlink = 0;
     this.time = 0;
+    this.deviceMotion = null;
+    this.deviceMotionAt = -Infinity;
+    this.hairWakeUntil = -Infinity;
   }
 
-  async loadRig(rigUrl) {
+  async loadRig(rigUrl = "/assets/rig.json") {
     const folder = rigUrl.slice(0,rigUrl.lastIndexOf("/"));
     const res = await fetch(`${rigUrl}?t=${Date.now()}`);
     if (!res.ok) throw new Error(`Failed to load ${rigUrl}: HTTP ${res.status}`);
@@ -227,7 +294,10 @@ export class AvatarMeshRenderer {
 
     // Clean previous textures
     const gl = this.gl;
-    for (const layer of this.layers.values()) {
+    const previous = [...this.layers.values()];
+    if (this.sceneBg) previous.push(this.sceneBg);
+    this.sceneBg = this.sceneController = this.sceneFrame = this.sceneOptions = null;
+    for (const layer of previous) {
       if (layer.texture) gl.deleteTexture(layer.texture);
       if (layer.vao) gl.deleteVertexArray(layer.vao);
       if (layer.posBuf) gl.deleteBuffer(layer.posBuf);
@@ -239,12 +309,14 @@ export class AvatarMeshRenderer {
     this.layerList = [];
 
     // Load all part images in parallel
-    const entries = await Promise.all(
-      this.rig.layers.map(async (cfg) => {
-        const img = await loadImage(cfg.file);
-        return { cfg, img };
-      })
-    );
+    const [entries, background] = await Promise.all([
+      Promise.all(rig.layers.map(async cfg => ({cfg, img: await loadImage(cfg.file)}))),
+      rig.scene?.background ? loadImage(rig.scene.background) : null,
+    ]);
+    if (background) {
+      this.sceneBg = this._buildLayerMesh({id: "scene_bg", bbox: [0, 0, ...rig.canvasSize]}, background, true);
+      this.sceneController = new SceneController(rig.canvasSize, rig.scene, {calm: this.sceneCalm});
+    }
 
     for (const { cfg, img } of entries) {
       const layerObj = this._buildLayerMesh(cfg, img);
@@ -253,6 +325,7 @@ export class AvatarMeshRenderer {
     }
 
     this.gazeRoom = this._measureGaze();
+    this.crownDepth = this.layers.get("front_hair")?.cfg.depth ?? 0;
     this.layerList.sort((a, b) => a.cfg.z - b.cfg.z);
     return this.rig;
   }
@@ -305,11 +378,11 @@ export class AvatarMeshRenderer {
     });
   }
 
-  _buildLayerMesh(cfg, img) {
+  _buildLayerMesh(cfg, img, quad = false) {
     const gl = this.gl;
     const cell = Math.max(...this.rig.canvasSize)/72;
-    const cols = Math.max(cfg.meshCols || 14, Math.ceil(cfg.bbox[2]/cell));
-    const rows = Math.max(cfg.meshRows || 18, Math.ceil(cfg.bbox[3]/cell));
+    const cols = quad ? 1 : Math.max(cfg.meshCols || 14, Math.ceil(cfg.bbox[2]/cell));
+    const rows = quad ? 1 : Math.max(cfg.meshRows || 18, Math.ceil(cfg.bbox[3]/cell));
 
     const x0 = cfg.bbox[0];
     const y0 = cfg.bbox[1];
@@ -417,6 +490,48 @@ export class AvatarMeshRenderer {
     };
   }
 
+  get hasScene() { return Boolean(this.rig?.scene && this.sceneBg); }
+  get sceneActive() { return Boolean(this.sceneController?.active); }
+
+  setSceneCalm(calm) {
+    this.sceneCalm = Boolean(calm);
+    this.sceneController?.setCalm(this.sceneCalm);
+  }
+
+  frameScene(opts = {}) {
+    if (!this.rig) return;
+    const [w, h] = this.rig.canvasSize, {width: W, height: H} = this.canvas;
+    this.sceneOptions = opts;
+    this.sceneFrame = computeSceneFrame([w, h], [W, H], this.rig.scene, opts);
+    const {viewScale, centerX, centerY} = this.sceneFrame;
+    this.zoom = viewScale / Math.min(W * 0.94 / w, H * 0.96 / h);
+    this.panX = (w / 2 - centerX) * viewScale;
+    this.panY = (h / 2 - centerY) * viewScale;
+  }
+
+  driveScene(input) {
+    this.sceneController?.setInput(input?.source || "pointer", input?.x, input?.y);
+  }
+
+  _drawParticles(frame, layer) {
+    const gl = this.gl, p = this.particles;
+    if (!p || !this.rig.scene.particles) return;
+    const data = this.sceneController.particleData(frame, layer);
+    if (!data.length) return;
+    const [r, g, b] = this.rig.scene.particles.color ?? [255, 228, 158];
+    gl.useProgram(p.program);
+    gl.bindVertexArray(p.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, p.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    gl.uniform2f(p.viewport, this.canvas.width, this.canvas.height);
+    gl.uniform2f(p.center, frame.centerX, frame.centerY);
+    gl.uniform1f(p.scale, frame.viewScale);
+    gl.uniform3f(p.color, r / 255, g / 255, b / 255);
+    gl.drawArrays(gl.POINTS, 0, data.length / 4);
+    gl.bindVertexArray(null);
+    gl.useProgram(this.program);
+  }
+
   /** Show the face large, keep the head on screen and let the feet run off the bottom. Percentages move it. */
   framePortrait({ scale: percent = 100, x = 0, y = 0 } = {}) {
     const [w, h] = this.rig.canvasSize, W = this.canvas.width, H = this.canvas.height;
@@ -431,13 +546,43 @@ export class AvatarMeshRenderer {
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = this.canvas.getBoundingClientRect();
-    const w = Math.max(1, Math.round(rect.width * dpr));
-    const h = Math.max(1, Math.round(rect.height * dpr));
+    // clientWidth/clientHeight give the pre-transform layout box when the stage is rotated 90 deg.
+    const cssW = this.canvas.clientWidth || (this.rotated === 90 ? rect.height : rect.width);
+    const cssH = this.canvas.clientHeight || (this.rotated === 90 ? rect.width : rect.height);
+    const w = Math.max(1, Math.round(cssW * dpr));
+    const h = Math.max(1, Math.round(cssH * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
+      if (this.sceneFrame) this.frameScene(this.sceneOptions);
     }
     this.gl.viewport(0, 0, w, h);
+  }
+
+  get hairActive() {
+    return this.time < this.hairWakeUntil;
+  }
+
+  driveMotion(input) {
+    this.sceneController?.setInput("gyro", input?.tiltX, input?.tiltY);
+    const prevTiltX = this.deviceMotion?.tiltX ?? 0;
+    if (!input) {
+      if (Math.abs(prevTiltX) > 0.01) this.hairWakeUntil = this.time + 1.0;
+      this.deviceMotion = null;
+      return;
+    }
+    const finite = v => Number.isFinite(v) ? v : 0;
+    const next = {
+      ax: finite(input.ax), ay: finite(input.ay),
+      tiltX: clamp(finite(input.tiltX), -1, 1),
+      tiltY: clamp(finite(input.tiltY), -1, 1),
+      torque: finite(input.torque),
+    };
+    if (Math.abs(next.ax) + Math.abs(next.ay) > 0 || Math.abs(next.tiltX - prevTiltX) > 0.01) {
+      this.hairWakeUntil = this.time + 1.0;
+    }
+    this.deviceMotion = next;
+    this.deviceMotionAt = this.time;
   }
 
   stepPhysics(dt) {
@@ -454,35 +599,72 @@ export class AvatarMeshRenderer {
 
     const breeze = Math.sin(this.time * 1.35) * 0.35 + Math.sin(this.time * 2.7 + 0.8) * 0.15;
     const phys = p.physicsScale;
+    const age = this.time - this.deviceMotionAt;
+    if (age > 0.6) this.deviceMotion = null;
+    const {ax = 0, ay = 0, tiltX = 0} = (age <= 0.35 && this.deviceMotion) || {};
+    // Scale external acceleration so brief handheld shakes visibly move both portrait hair locks and 19-part hair.
+    const lateral = clamp(-ax, -18, 18);
+    const vertical = clamp(ay, -18, 18);
+    // Vertical bounces flare left/right hair softly outward; lateral shakes sweep all hair together.
+    const flare = -vertical * 0.65;
 
     this.springs.frontHairX.step(
-      (p.headZ * 0.65 - p.headX * 0.25 + breeze * 0.16) * phys,
-      (-vHeadX * 0.14 - vHeadZ * 0.18) * phys,
+      (p.headZ * 0.65 - p.headX * 0.25 + breeze * 0.16 + tiltX * 0.45) * phys,
+      (lateral * 11 - vHeadX * 0.14 - vHeadZ * 0.18) * phys,
       safeDt
     );
     this.springs.sideHairL.step(
-      (p.headZ * 1.05 - p.headX * 0.35 + breeze * 0.28) * phys,
-      (-vHeadX * 0.24 - vHeadZ * 0.32) * phys,
+      (p.headZ * 1.05 - p.headX * 0.35 + breeze * 0.28 + tiltX * 0.95) * phys,
+      ((lateral - flare) * 20 - vHeadX * 0.24 - vHeadZ * 0.32) * phys,
       safeDt
     );
     this.springs.sideHairR.step(
-      (p.headZ * 1.05 - p.headX * 0.35 + breeze * 0.24 + 0.08 * Math.cos(this.time * 1.7)) * phys,
-      (-vHeadX * 0.22 - vHeadZ * 0.30) * phys,
+      (p.headZ * 1.05 - p.headX * 0.35 + breeze * 0.24 + 0.08 * Math.cos(this.time * 1.7) + tiltX * 0.95) * phys,
+      ((lateral + flare) * 20 - vHeadX * 0.22 - vHeadZ * 0.30) * phys,
       safeDt
     );
     this.springs.backHairL.step(
-      (p.headZ * 0.9 - p.headX * 0.45 + breeze * 0.42) * phys,
-      (-vHeadX * 0.35 - vHeadZ * 0.28) * phys,
+      (p.headZ * 0.9 - p.headX * 0.45 + breeze * 0.42 + tiltX * 1.35) * phys,
+      ((lateral - flare) * 24 - vHeadX * 0.35 - vHeadZ * 0.28) * phys,
       safeDt
     );
     this.springs.backHairR.step(
-      (p.headZ * 0.9 - p.headX * 0.45 + breeze * 0.38 - 0.1 * Math.cos(this.time * 1.5)) * phys,
-      (-vHeadX * 0.35 - vHeadZ * 0.28) * phys,
+      (p.headZ * 0.9 - p.headX * 0.45 + breeze * 0.38 - 0.1 * Math.cos(this.time * 1.5) + tiltX * 1.35) * phys,
+      ((lateral + flare) * 24 - vHeadX * 0.35 - vHeadZ * 0.28) * phys,
       safeDt
     );
+    // Soft-clamp hair springs so strong shakes never fold portrait lock ellipses.
+    for (const [k, cap, lag] of [
+      ["frontHairX", 2.2, 0.22],
+      ["sideHairL", 2.8, 0.34],
+      ["sideHairR", 2.8, 0.34],
+      ["backHairL", 3.6, 0.48],
+      ["backHairR", 3.6, 0.48],
+    ]) {
+      const s = this.springs[k];
+      if (Math.abs(s.pos) > cap) { s.pos = Math.sign(s.pos) * cap; s.vel *= 0.5; }
+      // Stage-2 hair tip pendulum lags behind stage 1 for natural overlapping action.
+      const tip = this.hairTips[k];
+      tip.step(s.pos * phys, -s.vel * lag * phys, safeDt);
+      if (Math.abs(tip.pos) > cap * 1.15) { tip.pos = Math.sign(tip.pos) * cap * 1.15; tip.vel *= 0.5; }
+    }
+    // Subtle Live2D-style eye/iris wiggle reacting to rapid saccades, head motion, and blink reopening.
+    const vEyeX = clamp((p.eyeX - this.prevEyeX) / safeDt, -15, 15);
+    const vEyeY = clamp((p.eyeY - this.prevEyeY) / safeDt, -15, 15);
+    const blinkNow = Math.max(p.blinkL, p.blinkR);
+    const blinkReopen = Math.max(0, this.prevBlink - blinkNow) / safeDt;
+    this.prevEyeX = p.eyeX;
+    this.prevEyeY = p.eyeY;
+    this.prevBlink = blinkNow;
+    this.springs.eyeWiggleX.step(0, (-vEyeX * 14 - vHeadX * 4.5) * phys, safeDt);
+    this.springs.eyeWiggleY.step(0, (-vEyeY * 12 - vHeadY * 4.5 + Math.min(blinkReopen, 12) * 10) * phys, safeDt);
+    for (const k of ["eyeWiggleX", "eyeWiggleY"]) {
+      const s = this.springs[k];
+      if (Math.abs(s.pos) > 2.2) { s.pos = Math.sign(s.pos) * 2.2; s.vel *= 0.5; }
+    }
     this.springs.chestBounce.step(
       (p.breath * p.breathScale) * 1.0,
-      (-vHeadY * 0.08) * phys,
+      (vertical * 0.2 - vHeadY * 0.08) * phys,
       safeDt
     );
   }
@@ -491,8 +673,9 @@ export class AvatarMeshRenderer {
     if (this.fluid?.editing) {
       layer.deformedPos.set(layer.basePos);
     } else {
-      deformPortrait(this, layer);
+      this._poseLayer(layer);
       this.fluid?.apply(layer);
+      this.cheek?.apply(layer);
       if (layer.cfg.id === "mouth_a" || layer.cfg.id === "mouth_o") this.meetRest(layer);
     }
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, layer.posBuf);
@@ -517,7 +700,7 @@ export class AvatarMeshRenderer {
     const s = clamp(t / this.mouthMeetOpen, 0, 1), m = this.mouthMeetOpen > 0 ? 1 - s * s * (3 - 2 * s) : 0;
     const rest = this.layers.get(this.pickMouth("rest", this.smiling));
     if (m <= 0 || !rest) return;
-    deformPortrait(this, rest);
+    this._poseLayer(rest);
     const a = (((this.rig.mouthAngle || 0) + (this.tune?.mouthTilt || 0)) * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a);
     // Only the drawn lips count, not skin painted around them, so look where the mesh carries them.
     const span = (mesh) => {
@@ -589,8 +772,9 @@ export class AvatarMeshRenderer {
     const {mouth,eyeLeft,eyeRight}=this.rig.pivots;
     if(id.startsWith('mouth_')){
       if(id==='mouth_a'||id==='mouth_o'){
+        const cx=mouth[0]+(this.rig.motion?0:4),cy=mouth[1]+(this.rig.motion?0:5);
         const f=this.mouthFit();
-        [x,y]=stretch(x,y,...mouth,f.width*t.width/100,f.height*t.height/100,this.rig.mouthAngle,t.mouthTilt);
+        [x,y]=stretch(x,y,cx,cy,f.width*t.width/100,f.height*t.height/100,this.rig.mouthAngle,t.mouthTilt);
       }else if(id==='mouth_smile'){ const s=this.mouthFit().smile*t.smileSize/100; [x,y]=stretch(x,y,...mouth,s,s,0,t.mouthTilt); }
       x+=t.mouthX;y+=t.mouthY;
     }else if(id==='eyes_closed'||id==='eyes_happy'){
@@ -599,6 +783,216 @@ export class AvatarMeshRenderer {
       y+=left?t.leftY:t.rightY;
     }
     return [x,y];
+  }
+
+  _poseLayer(layer) {
+    if (this.rig.motion) {
+      deformPortrait(this, layer);
+      return;
+    }
+    const rig = this.rig;
+    const cfg = layer.cfg;
+    const p = this.params;
+
+    const [headPx, headPy] = rig.pivots.head;
+    const [eyeLCx, eyeLCy] = rig.pivots.eyeLeft;
+    const [eyeRCx, eyeRCy] = rig.pivots.eyeRight;
+    const [mouthCx, mouthCy] = rig.pivots.mouth;
+
+    // Head rotation & translation
+    const headRoll = p.headZ * 0.14; // ~8 deg
+    const cosR = Math.cos(headRoll);
+    const sinR = Math.sin(headRoll);
+
+    const depth = cfg.depth || 0;
+    const inHead = Boolean(cfg.headGroup);
+    const headShiftX = inHead ? p.headX * (16 + depth * 36) : p.headX * depth * 28;
+    const headShiftY = inHead ? p.headY * (14 + depth * 24) : p.headY * depth * 16;
+
+    // Breathing lift for head & torso
+    const breathVal = this.springs.chestBounce.pos;
+    const headBreathY = inHead ? -breathVal * 7.5 : 0;
+
+    // Exploded layer view offset
+    const explodeOffsetX = p.explode * (cfg.explodeX || 0);
+    const explodeOffsetY = p.explode * (cfg.explodeY || 0);
+
+    // Iris tracking offset (+ subtle physical eye wiggle)
+    let irisDx = 0;
+    let irisDy = 0;
+    if (cfg.id === "iris_left" || cfg.id === "iris_right") {
+      irisDx = this.gazeX((this.tune?.gaze??100)/100 * p.eyeX * 15) + this.springs.eyeWiggleX.pos;
+      irisDy = (this.tune?.gaze??100)/100 * p.eyeY * 11 + this.springs.eyeWiggleY.pos;
+    }
+
+    // Per-eye blink/happy squash (viewer-left vs viewer-right independent!) + vertical lid saccade coupling
+    const lidGaze = Math.max(0, p.eyeY) * 0.14;
+    const lidGazeLift = Math.max(0, -p.eyeY) * 0.045;
+    const closeL = clamp(Math.max(p.blinkL, p.sleepy * 0.45, this.happy(true), lidGaze), 0, 1);
+    const closeR = clamp(Math.max(p.blinkR, p.sleepy * 0.45, this.happy(false), lidGaze), 0, 1);
+    const surprisedBoost = p.surprised * 0.10 + lidGazeLift;
+    const isEyeOpenPart =
+      cfg.id === "eyes_sclera" ||
+      cfg.id === "eye_mask" ||
+      cfg.id === "iris_left" ||
+      cfg.id === "iris_right";
+
+    // Mouth stretch for organic lip-sync
+    const isMouthOpenA = cfg.id === "mouth_a";
+    const isMouthOpenO = cfg.id === "mouth_o";
+
+    // Hair physics selection (2-stage pendulum: upper stage + lagging tip stage)
+    let hairSway = 0;
+    let hairTipSway = 0;
+    let hairWave = 0;
+    let hairRootY = cfg.bbox[1];
+    let hairTipY = cfg.bbox[1] + cfg.bbox[3];
+    let hairAmp = cfg.swayAmp || 0;
+    if (cfg.swayGroup === "front") {
+      hairSway = this.springs.frontHairX.pos;
+      hairTipSway = this.hairTips.frontHairX.pos;
+      hairWave = Math.sin(this.time * 2.4) * 3.0 * p.physicsScale;
+    } else if (cfg.swayGroup === "sideL") {
+      hairSway = this.springs.sideHairL.pos;
+      hairTipSway = this.hairTips.sideHairL.pos;
+      hairWave = Math.sin(this.time * 2.1 + 0.5) * 5.0 * p.physicsScale;
+    } else if (cfg.swayGroup === "sideR") {
+      hairSway = this.springs.sideHairR.pos;
+      hairTipSway = this.hairTips.sideHairR.pos;
+      hairWave = Math.sin(this.time * 2.2 + 1.4) * 5.0 * p.physicsScale;
+    } else if (cfg.swayGroup === "backL") {
+      hairSway = this.springs.backHairL.pos;
+      hairTipSway = this.hairTips.backHairL.pos;
+      hairWave = Math.sin(this.time * 1.65) * 9.0 * p.physicsScale;
+    } else if (cfg.swayGroup === "backR") {
+      hairSway = this.springs.backHairR.pos;
+      hairTipSway = this.hairTips.backHairR.pos;
+      hairWave = Math.sin(this.time * 1.7 + 1.1) * 9.0 * p.physicsScale;
+    }
+    if (cfg.rootY !== undefined) hairRootY = cfg.rootY;
+    if (cfg.tipY !== undefined) hairTipY = cfg.tipY;
+
+    const base = layer.basePos;
+    const out = layer.deformedPos;
+    const count = layer.vertCount;
+    const userOx = cfg.offsetX || 0;
+    const userOy = cfg.offsetY || 0;
+
+    for (let i = 0; i < count; i++) {
+      let x = base[i * 2] + userOx;
+      let y = base[i * 2 + 1] + userOy;
+
+      // 1. Body breathing warp (localized to upper torso/chest, anchored at cushion)
+      if (cfg.id === "body") {
+        // Vertical envelope: peaks around chest (y=1150..1500), zero below y=1950
+        const upFactor = smoothstep(1980, 1400, y);
+        const chestBand = Math.exp(-Math.pow((y - 1250) / 360, 2));
+        const shoulderBand = Math.exp(-Math.pow((y - 920) / 220, 2));
+        y -= breathVal * (8.5 * upFactor + 4.5 * chestBand);
+        // Subtle radial chest expansion
+        const dxFromMid = x - 800;
+        x += dxFromMid * breathVal * (0.014 * chestBand + 0.006 * shoulderBand);
+        // Subtle body sway following head yaw
+        x += p.headX * 9.0 * upFactor;
+      }
+
+      // 2. Eye iris shift & eyelid blink squash (before head transform)
+      if (cfg.id === "iris_left" || cfg.id === "iris_right") {
+        x += irisDx;
+        y += irisDy;
+      }
+      if (isEyeOpenPart) {
+        const useLeft = base[i * 2] < (eyeLCx + eyeRCx) * 0.5;
+        const eyeClose = useLeft ? closeL : closeR;
+        if (eyeClose > 0.001 || surprisedBoost > 0.001) {
+          const ecx = useLeft ? eyeLCx : eyeRCx;
+          const ecy = useLeft ? eyeLCy : eyeRCy;
+          // Normalize squash over [0..0.60] so open eye smoothly closes into a single thin line right before swap!
+          const sq = clamp(eyeClose / 0.62, 0, 1);
+          const scaleY = 1.0 - sq * 0.90 + surprisedBoost * (1.0 - sq);
+          if (cfg.id === "iris_left" || cfg.id === "iris_right") {
+            x = ecx + (x - ecx) * (1.0 - sq * 0.08);
+          }
+          const side = useLeft ? 0 : 1;
+          [x, y] = closeLid(x, y, ecx, ecy, rig.eyeSlopes?.[side] ?? 0, sq, scaleY, 14, this.tune?.[side ? "rightTilt" : "leftTilt"]);
+        }
+      }
+
+      // 3. Organic live mouth scaling based on lip-sync volume
+      if (isMouthOpenA || isMouthOpenO) {
+        // Align each source opening to the same closed-lip centre.
+        const t = clamp((p.mouthOpen - 0.06) / 0.94, 0, 1);
+        const round = clamp(p.mouthRound, 0, isMouthOpenA ? 0.57 : 1);
+        const width = lerp(46 + 32 * t, 24 + 11 * t, round);
+        const height = 6 + t * lerp(50, 34, round);
+        const cx = mouthCx + (isMouthOpenO ? 2 : 6);
+        const cy = mouthCy + (isMouthOpenO ? 6 : 5);
+        [x, y] = stretch(x, y, cx, cy, width / (isMouthOpenO ? 33 : 76), height / (isMouthOpenO ? 38 : 54), rig.mouthAngle);
+        x += mouthCx + 4 - cx;
+        y += mouthCy + 5 - cy;
+      }
+
+      if (cfg.id.startsWith("mouth_") || cfg.id==="eyes_closed" || cfg.id==="eyes_happy") [x,y] = this.adjustFace(cfg.id,x,y,base[i*2]);
+
+      if (cfg.id === "blush_extra") [x, y] = moveBlush(rig, this.tune, x, y, base[i * 2]);
+
+      // 4. Hair 2-stage pendulum & wave bending
+      if (hairAmp > 0) {
+        const t = clamp((y - hairRootY) / Math.max(1, hairTipY - hairRootY), 0, 1);
+        const bendUpper = Math.pow(t, 1.35);
+        const bendTip = Math.pow(t, 2.15);
+        const wave = Math.sin(this.time * 2.2 - t * 3.1) * hairWave * Math.pow(t, 1.4);
+        const swayPx = (hairSway * 0.55 * bendUpper + hairTipSway * 0.45 * bendTip) * hairAmp + wave;
+        x += swayPx;
+        y -= Math.abs(swayPx) * 0.06 * t;
+      }
+
+      // Clear the right eye while leaving the crown and ear fixed.
+      if (cfg.id === "front_hair") {
+        const band = smoothstep(310, 433, y) * (1 - smoothstep(540, 640, y));
+        x += 20 * band * smoothstep(935, 962, x) * (1 - smoothstep(995, 1050, x));
+        y -= 14 * band * smoothstep(755, 862, x) * (1 - smoothstep(949, 991, x));
+      }
+
+      // 5. Head rotation & pseudo-3D parallax
+      if (inHead) {
+        let rx = x - headPx;
+        let ry = y - headPy;
+
+        // Subtle horizontal perspective foreshortening for yaw
+        const yawScaleX = 1.0 - Math.abs(p.headX) * 0.035;
+        rx *= yawScaleX;
+        // Subtle pitch compression
+        const pitchScaleY = 1.0 - Math.abs(p.headY) * 0.025;
+        ry *= pitchScaleY;
+
+        const rotX = rx * cosR - ry * sinR;
+        const rotY = rx * sinR + ry * cosR;
+        x = headPx + rotX + headShiftX;
+        y = headPy + rotY + headShiftY + headBreathY;
+      } else {
+        // Back hair / non-head layers get subtle counter-parallax + anchor rotation near head
+        if (cfg.id.startsWith("back_hair")) {
+          // Lock the crown to the same transform as the front hair,
+          // then relax toward the free-hanging lengths below the ear.
+          const follow = 1 - smoothstep(410, 1340, y);
+          const rx = (x - headPx) * (1 - Math.abs(p.headX) * 0.035);
+          const ry = (y - headPy) * (1 - Math.abs(p.headY) * 0.025);
+          const rootX = headPx + rx * cosR - ry * sinR + p.headX * (16 + this.crownDepth * 36);
+          const rootY = headPy + rx * sinR + ry * cosR + p.headY * (14 + this.crownDepth * 24) - breathVal * 7.5;
+          x = lerp(x + headShiftX, rootX, follow);
+          y = lerp(y + headShiftY, rootY, follow);
+        }
+      }
+
+      // 6. Exploded Layer View fan-out
+      x += explodeOffsetX;
+      y += explodeOffsetY;
+
+      out[i * 2] = x;
+      out[i * 2 + 1] = y;
+    }
+
   }
 
   _drawMesh(layer, opacity, alphaCutoff = 0.002, xClipMin = -1e9, xClipMax = 1e9) {
@@ -616,20 +1010,38 @@ export class AvatarMeshRenderer {
 
   // Where a point of the original picture is on the page now, ignoring the pose.
   toPage(x, y) {
-    const rect = this.canvas.getBoundingClientRect(), v = this.view, k = this.canvas.width / rect.width;
-    return [
-      rect.left + rect.width / 2 + ((x - v.x) * v.scale) / k,
-      rect.top + rect.height / 2 + ((y - v.y) * v.scale) / k,
-    ];
+    const rect = this.canvas.getBoundingClientRect(), v = this.view;
+    const cssW = this.canvas.clientWidth || (this.rotated === 90 ? rect.height : rect.width);
+    const cssH = this.canvas.clientHeight || (this.rotated === 90 ? rect.width : rect.height);
+    const k = this.canvas.width / cssW;
+    const localX = cssW / 2 + ((x - v.x) * v.scale) / k;
+    const localY = cssH / 2 + ((y - v.y) * v.scale) / k;
+    if (this.rotated === 90) {
+      return [rect.right - localY, rect.top + localX];
+    }
+    return [rect.left + localX, rect.top + localY];
   }
 
   // The point of the original picture drawn at this place of the page, following the moving mesh.
   // Null over the background.
-  pick(pageX, pageY) {
+  toCanvas(pageX, pageY) {
     if (!this.view) return null;
-    const rect = this.canvas.getBoundingClientRect(), v = this.view, k = this.canvas.width / rect.width;
-    const x = v.x + ((pageX - rect.left - rect.width / 2) * k) / v.scale;
-    const y = v.y + ((pageY - rect.top - rect.height / 2) * k) / v.scale;
+    const rect = this.canvas.getBoundingClientRect(), v = this.view;
+    const cssW = this.canvas.clientWidth || (this.rotated === 90 ? rect.height : rect.width);
+    const cssH = this.canvas.clientHeight || (this.rotated === 90 ? rect.width : rect.height);
+    const k = this.canvas.width / cssW;
+    const localX = this.rotated === 90 ? pageY - rect.top : pageX - rect.left;
+    const localY = this.rotated === 90 ? rect.right - pageX : pageY - rect.top;
+    return [
+      v.x + ((localX - cssW / 2) * k) / v.scale,
+      v.y + ((localY - cssH / 2) * k) / v.scale,
+    ];
+  }
+
+  pick(pageX, pageY) {
+    const pt = this.toCanvas(pageX, pageY);
+    if (!pt) return null;
+    const [x, y] = pt;
     for (const layer of [...this.layerList].reverse()) {
       // Parts of the face always lie on another layer, and hidden ones keep an old pose.
       if (!layer.cfg.visible || /^(eye|iris|mouth|blush)/.test(layer.cfg.id)) continue;
@@ -688,8 +1100,11 @@ export class AvatarMeshRenderer {
     if (!this.rig) return;
     this.resize();
     this.stepPhysics(dt);
-    this.fluid?.step(dt);
+    // Where the chest is carried by breathing and the body's sway, for a shake that follows the body.
+    const lift = this.springs.chestBounce.pos * 13, sway = this.params.headX * 9;
+    this.fluid?.step(dt, [sway, -lift]);
     this.fluid?.drawMask?.();
+    this.cheek?.step(dt);
 
     const gl = this.gl;
     const [imgW, imgH] = this.rig.canvasSize;
@@ -714,14 +1129,30 @@ export class AvatarMeshRenderer {
       (this.canvas.width * 0.94) / imgW,
       (this.canvas.height * 0.96) / imgH
     );
-    const viewScale = fitScale * this.zoom;
-    const viewCenterX = imgW * 0.5 - this.panX / viewScale;
-    const viewCenterY = imgH * 0.5 - this.panY / viewScale;
-    this.view = { scale: viewScale, x: viewCenterX, y: viewCenterY };
-
     gl.uniform2f(this.uCanvasSize, this.canvas.width, this.canvas.height);
-    gl.uniform2f(this.uViewCenter, viewCenterX, viewCenterY);
-    gl.uniform1f(this.uViewScale, viewScale);
+    let frame;
+    if (this.hasScene) {
+      this.sceneController.step(dt);
+      if (this.sceneFrame) {
+        frame = this.sceneFrame;
+      } else {
+        const scale = fitScale * this.zoom;
+        frame = {viewScale: scale, centerX: imgW * 0.5 - this.panX / scale, centerY: imgH * 0.5 - this.panY / scale, maxAbsShift: 0};
+      }
+      const {bgX, bgY, charX, charY} = frame.maxAbsShift > 0
+        ? this.sceneController.offsets(frame)
+        : {bgX: 0, bgY: 0, charX: 0, charY: 0};
+      this.view = {scale: frame.viewScale, x: frame.centerX + charX, y: frame.centerY + charY};
+      gl.uniform1f(this.uViewScale, frame.viewScale);
+      gl.uniform2f(this.uViewCenter, frame.centerX + bgX, frame.centerY + bgY);
+      this._drawMesh(this.sceneBg, 1, 0);
+      if (this.sceneFrame) this._drawParticles(frame, "back");
+    } else {
+      const scale = fitScale * this.zoom;
+      this.view = {scale, x: imgW * 0.5 - this.panX / scale, y: imgH * 0.5 - this.panY / scale};
+    }
+    gl.uniform2f(this.uViewCenter, this.view.x, this.view.y);
+    gl.uniform1f(this.uViewScale, this.view.scale);
 
     // Per-eye MUTUALLY EXCLUSIVE eye state (ZERO double-eye ghosting when open, blinking, happy, or winking!)
     const p = this.params;
@@ -822,5 +1253,6 @@ export class AvatarMeshRenderer {
       // All base structural layers
       this._drawMesh(layer, 1.0);
     }
+    if (this.sceneFrame) this._drawParticles(frame, "front");
   }
 }
