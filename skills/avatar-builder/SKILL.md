@@ -32,14 +32,41 @@ description: 透過イラストや背景ありイラスト（縦長・横長シ�
 
 背景とキャラを分けた 2 層構成（`original.png` + `bg.png` または `bg.webp`）にすると、視差・パーティクル付きで動くシーンモデルになる。縦長（`2:3` / `9:16`）も横長（`3:2` / `16:9`）もそのまま対応する。
 
-1. キャラを透過分離して `work/models/<原画名>/original.png` に置く。白い服やファーに接する太陽・照明・欄干など背景側の明るい物がキャラ側に残っていないか目視確認する（残ると視差で二重に動く）。
-2. キャラ裏の穴を埋めた同寸の背景画像 `bg.png`（または `bg.webp`）を用意する。画像編集モデルやインペイントで人物を消したあと、**合成マスクはキャラ輪郭の内側限定（2〜3px 膨張＋1.5px 程度のぼかし）** で元背景へ貼り戻すと、静止時に見える元絵の背景を壊さず、視差移動（±25〜35px）でも継ぎ目が出ない。
-3. 設計 JSON に `scene` を書く:
-   - `background`: `"bg.webp"`（単一ファイル名のみ、パーツ名と重複不可）
-   - `parallax`: `{"background": 1.0, "character": 0.32, "maxShift": 30〜36}`
-   - `focus`: 横長シーンは頭頂部が切れない位置（例: `[0.5, 0.34]`）、縦長シーンは PC 横画面で目元が切れないよう顔〜胸上（例: `[0.5, 0.26]`）に合わせる
-   - `particles`（任意）: `{"preset": "sunmotes", "count": 34, "color": [255, 228, 158]}`
-4. `/home.html` では横長シーン（幅 > 高さ）のみ縦持ちスマホで 90° 横画面へ自動切替され、縦長シーンは縦画面のまま表示される。`scripts/make_space.py` も背景と `scene.js` を自動同梱する。
+1. **原画とキャラ分離**: 元の背景あり画像を `work/models/<原画名>/scene_raw.png` に保存し、背景除去ツール等でキャラだけを透過分離して `work/models/<原画名>/original.png` に置く。白い服やファーに接する太陽・照明・欄干など背景側の明るい物がキャラ側に残っていないか目視確認する（残ると視差で二重に動くため、輪郭線の外側だけを消す）。
+2. **背景の人物除去**: 画像編集モデル（Qwen Image Edit、GPT Image、Nano Banana、Photoshop 等。外部送信は利用者が選んだ道具のみ）に `scene_raw.png` を渡し、**構図・カメラ角度・画風・光を保ったまま人物だけを取り除く**。指示文の例:
+   ```text
+   Remove the character completely (including hair, accessories, clothes, hands, and legs).
+   Keep the exact same camera angle, framing, lighting, anime illustration style, and every
+   background element untouched: seamlessly continue the room, furniture, windows, and scenery
+   behind where the character was. Empty scenery, no humans, nobody.
+   ```
+   （日本語で指示する道具なら「人物（髪・飾り・服・手足を含む）だけを完全に取り除き、カメラ角度・構図・光・画風を変えずに背後の部屋や風景を自然に続けてください。人物なし。」）
+   ※ 編集後の画像解像度が元絵より低い場合は、アニメ向け超解像（RealESRGAN 等）で元寸に近づけておくと継ぎ目が目立ちにくい。
+3. **内側限定合成と視差プレビュー**: 同梱の補助スクリプトで自動位置合わせ＋**キャラ輪郭の内側限定合成（2〜3px 膨張＋1.5px ぼかし）** を行い、`bg.png` と左右 ±25px 視差プレビューを作る。静止時に見える元絵の背景を壊さず、視差移動でも継ぎ目が出ない。
+   ```bash
+   .venv/bin/python scripts/composite_scene_bg.py work/models/<原画名> <背景編集画像> --preview
+   ```
+   できた `bg_parallax_preview.png` を目視し、頭・髪・肩・膝の裏に線の途切れや色段差がないことを確認する。
+4. **設計 JSON の `scene` 指定**: パーツ名と重複しない単一ファイル名で `background` を指定する。
+   - **縦長シーン（例: `1536×2304`、`2:3`）** — スマホ縦画面ではそのまま縦表示、PC 横画面でも目元が切れないよう `focus[1]` を顔〜胸上（`0.25〜0.28`）に置く:
+     ```json
+     "scene": {
+       "background": "bg.webp",
+       "parallax": {"background": 1.0, "character": 0.32, "maxShift": 30},
+       "focus": [0.50, 0.26],
+       "particles": {"preset": "sunmotes", "count": 36, "color": [255, 240, 200]}
+     }
+     ```
+   - **横長シーン（例: `3456×2304`、`3:2`）** — 縦持ちスマホでは自動で 90° 横画面へ切替。超横長画面で頭頂が切れないよう `focus[1]` を `0.34` 付近に置く:
+     ```json
+     "scene": {
+       "background": "bg.webp",
+       "parallax": {"background": 1.0, "character": 0.32, "maxShift": 36},
+       "focus": [0.60, 0.34],
+       "particles": {"preset": "sunmotes", "count": 34, "color": [255, 228, 158]}
+     }
+     ```
+5. `build_avatar.py` が寸法とパス安全性を検証して `parts/bg.webp` を生成する。`scripts/make_space.py` も背景と `scene.js` を自動で同梱する。
 
 ## 確認
 

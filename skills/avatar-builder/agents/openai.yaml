@@ -1,4 +1,4 @@
 interface:
   display_name: "アバターを作る"
-  short_description: "1枚の透過イラストから動くアバターを作る"
+  short_description: "1枚の透過・背景ありイラストから動くアバターを作る"
   default_prompt: "$avatar-builder でこの絵からアバターを作って。"
